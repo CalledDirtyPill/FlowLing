@@ -1,0 +1,23 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.userprefs
+.vs/
+*.DotSettings.user
+
+## IDE
+.idea/
+*.swp
+*.swo
+*~
+
+## Build artifacts
+artifacts/
+/publish/
+
+## OS
+Thumbs.db
+.DS_Store

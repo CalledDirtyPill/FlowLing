@@ -1,0 +1,201 @@
+<Window x:Class="FlowLing.App.Windows.TextCaptureDiagnosticsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="文本识别诊断"
+        Width="680" Height="700"
+        MinWidth="580" MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F7F7F8"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#ECEDEF"/>
+        <SolidColorBrush x:Key="SurfaceActiveBrush" Color="#E5E7EB"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#242428"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#52525B"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#71717A"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E6E7EA"/>
+        <SolidColorBrush x:Key="BorderDefaultBrush" Color="#D8D9DE"/>
+        <SolidColorBrush x:Key="PrimaryBrush" Color="#676772"/>
+
+        <Style x:Key="DiagnosticsTabItem" TargetType="TabItem">
+            <Setter Property="Padding" Value="18,9"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder"
+                                Padding="{TemplateBinding Padding}"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2">
+                            <ContentPresenter ContentSource="Header"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{StaticResource SurfaceActiveBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="请先在目标软件中选中文本，然后选择对应的诊断标签页。"
+                   TextWrapping="Wrap"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   FontSize="13"
+                   Margin="0,0,0,8"/>
+
+        <TabControl x:Name="DiagnosticsTabs"
+                    Grid.Row="1"
+                    Background="{StaticResource AppBackgroundBrush}"
+                    BorderThickness="0"
+                    SelectionChanged="DiagnosticsTabs_SelectionChanged">
+            <TabItem Header="单次诊断" Style="{StaticResource DiagnosticsTabItem}">
+                <Grid Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBox x:Name="DiagnosticResultBox"
+                             Grid.Row="0"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             VerticalScrollBarVisibility="Auto"
+                             FontFamily="Consolas"
+                             FontSize="12"
+                             Text="尚未开始诊断。"/>
+                    <Button x:Name="RunButton"
+                            Grid.Row="1"
+                            Content="开始诊断"
+                            Width="88"
+                            HorizontalAlignment="Right"
+                            Margin="0,8,0,0"
+                            Click="RunButton_Click"/>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="压力测试" Style="{StaticResource DiagnosticsTabItem}">
+                <Grid Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBox x:Name="StressResultBox"
+                             Grid.Row="0"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             VerticalScrollBarVisibility="Auto"
+                             FontFamily="Consolas"
+                             FontSize="12"
+                             Text="尚未运行压力测试。"/>
+                    <Button x:Name="StressButton"
+                            Grid.Row="1"
+                            Content="压力测试"
+                            Width="88"
+                            HorizontalAlignment="Right"
+                            Margin="0,8,0,0"
+                            Click="StressButton_Click"/>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="后台监控" Style="{StaticResource DiagnosticsTabItem}">
+                <Grid Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBox x:Name="MonitorResultBox"
+                             Grid.Row="0"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
+                             VerticalScrollBarVisibility="Auto"
+                             FontFamily="Consolas"
+                             FontSize="12"
+                             Text="尚未运行后台监控。"/>
+                    <Button x:Name="MonitorButton"
+                            Grid.Row="1"
+                            Content="后台监控"
+                            Width="88"
+                            HorizontalAlignment="Right"
+                            Margin="0,8,0,0"
+                            Click="MonitorButton_Click"/>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,10,0,0">
+            <Button x:Name="CopyButton"
+                    Content="复制当前标签页结果"
+                    Width="140"
+                    Margin="0,0,8,0"
+                    IsEnabled="False"
+                    Click="CopyButton_Click"/>
+            <Button Content="关闭"
+                    Width="72"
+                    Click="CloseButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

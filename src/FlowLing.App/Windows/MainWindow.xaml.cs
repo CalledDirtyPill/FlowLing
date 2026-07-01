@@ -1,0 +1,769 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using FlowLing.App;
+using FlowLing.App.Localization;
+using FlowLing.Core;
+using FlowLing.Core.Engines;
+using FlowLing.Core.Localization;
+using FlowLing.Core.Models;
+using FlowLing.Core.Services;
+
+namespace FlowLing.App.Windows;
+
+public partial class MainWindow : Window, INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private readonly ConfigManager _configManager;
+    private readonly TranslateService _translateService;
+    private readonly PromptManager _promptManager;
+    private readonly ILocalizationService _localization;
+    private AppConfig _config;
+    private string _lastTranslationText = "";
+    private string _pendingHotkey = "";
+    private readonly Dictionary<string, string> _appliedEngineSignatures = new();
+    private bool _isLoadingUiCulture;
+    private string _translationStatusKey = "MainPanel.Status.Ready";
+    private object?[] _translationStatusArguments = [];
+    private ComparisonSession _comparisonSession = new();
+    private CancellationTokenSource? _comparisonCts;
+    private readonly ObservableCollection<ComparisonEngineItem> _comparisonEngineItems = new();
+    private readonly ObservableCollection<ComparisonSlot> _comparisonSlots = new();
+    private bool _isCompareEngineSelectorChanging;
+    private bool _isComparing;
+    private double _comparisonCardHeight = 320;
+
+    public double ComparisonCardHeight
+    {
+        get => _comparisonCardHeight;
+        set
+        {
+            if (Math.Abs(_comparisonCardHeight - value) < 1) return;
+            _comparisonCardHeight = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ComparisonCardHeight)));
+        }
+    }
+
+    public ObservableCollection<ComparisonEngineItem> ComparisonEngineItems => _comparisonEngineItems;
+
+    public event Func<AppConfig, bool>? SettingsApplying;
+
+    public MainWindow(
+        ConfigManager configManager,
+        TranslateService translateService,
+        PromptManager promptManager,
+        ILocalizationService localization)
+    {
+        ErrorLogger.Trace("MainWindow ctor: InitializeComponent start");
+        InitializeComponent();
+        ErrorLogger.Trace("MainWindow ctor: InitializeComponent done");
+        _configManager = configManager;
+        _translateService = translateService;
+        _promptManager = promptManager;
+        _localization = localization;
+        _localization.CultureChanged += OnCultureChanged;
+        ErrorLogger.Trace("MainWindow ctor: loading config");
+        _config = configManager.LoadConfig();
+        RefreshAppliedEngineSignatures();
+        ErrorLogger.Trace("MainWindow ctor: calling LoadSettings");
+        LoadSettings();
+        ErrorLogger.Trace("MainWindow ctor: LoadSettings done");
+        if (!string.IsNullOrWhiteSpace(_configManager.LastLoadWarningCode))
+            SettingsStatusText.Text = L(_configManager.LastLoadWarningCode);
+        ErrorLogger.Trace("MainWindow ctor: calling PopulateSlotCountSelector");
+        PopulateSlotCountSelector();
+        PopulateComparisonEngineItems();
+        CompareCardsList.ItemsSource = _comparisonSlots;
+        RestoreComparisonSlots();
+        ErrorLogger.Trace("MainWindow ctor: done");
+    }
+
+    public void PrefillInput(string text)
+    {
+        RootTabs.SelectedIndex = 0;
+        InputTextBox.Text = text;
+        OutputTextBox.Clear();
+        _lastTranslationText = "";
+        CopyOutputButton.IsEnabled = false;
+        SetTranslationStatus("MainPanel.Status.Ready", "#FF16803C", "");
+        InputTextBox.Focus();
+    }
+
+    public void OpenComparison(string sourceText)
+    {
+        ErrorLogger.Trace("MainWindow.OpenComparison enter");
+        try
+        {
+            RootTabs.SelectedIndex = 1;
+            ErrorLogger.Trace("MainWindow.OpenComparison tab switched to index 1");
+        }
+        catch (Exception ex)
+        {
+            ErrorLogger.Log(ex, "Comparison.OpenComparison.SetTabIndex");
+            return;
+        }
+
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            ErrorLogger.Trace($"MainWindow.OpenComparison callback: SourceBox={CompareSourceBox is not null}, SlotSelector={SlotCountSelector is not null}, CardsList={CompareCardsList is not null}");
+            try
+            {
+                if (CompareSourceBox is null)
+                {
+                    ErrorLogger.Log(new InvalidOperationException(
+                        $"CompareSourceBox is null. SlotCountSelector: {SlotCountSelector is null}, CompareCardsList: {CompareCardsList is null}"),
+                        "Comparison.OpenComparison.NullControls");
+                    return;
+                }
+                CompareSourceBox.Text = sourceText;
+                await RunComparison();
+            }
+            catch (Exception ex)
+            {
+                ErrorLogger.Log(ex, "Comparison.RunComparison");
+            }
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    public void ShowTranslation(TranslationPanelContent content)
+    {
+        RootTabs.SelectedIndex = 0;
+        InputTextBox.Text = content.OriginalText;
+        OutputTextBox.Text = content.TranslatedText;
+        _lastTranslationText = content.TranslatedText;
+        CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastTranslationText);
+        SetTranslationStatus("MainPanel.Status.QuickResult", "#FF16803C", LocalizeBuiltInModelText(content.EngineName));
+    }
+
+    private async void TranslateButton_Click(object sender, RoutedEventArgs e)
+    {
+        var text = InputTextBox.Text.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        var contextItem = ContextSelector.SelectedItem as ComboBoxItem;
+        var context = contextItem?.Tag as string;
+
+        var engineItem = EngineSelector.SelectedItem as ComboBoxItem;
+        var engineId = engineItem?.Tag as string;
+
+        TranslateButton.IsEnabled = false;
+        TranslateButton.Content = L("MainPanel.Status.Translating");
+        CopyOutputButton.IsEnabled = false;
+        SetTranslationStatus("MainPanel.Status.Translating", "#FFB7791F", GetEngineDisplayName(engineId));
+
+        try
+        {
+            var startedAt = DateTimeOffset.UtcNow;
+            var request = _promptManager.CreateMainPanelTranslationRequest(text, context);
+            var result = await _translateService.Translate(request, CancellationToken.None, engineId);
+            _lastTranslationText = result;
+            OutputTextBox.Text = result;
+            CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastTranslationText);
+            var elapsedMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
+            SetTranslationStatus("MainPanel.Status.Completed", "#FF16803C", $"{GetEngineDisplayName(engineId)} · {elapsedMs:0} ms");
+        }
+        catch (Exception ex)
+        {
+            SetTranslationStatus("MainPanel.Status.Failed", "#FFC2410C", GetEngineDisplayName(engineId), LocalizeError(ex));
+        }
+        finally
+        {
+            TranslateButton.IsEnabled = true;
+            TranslateButton.Content = L(LocalizationKeys.MainPanelTranslate);
+        }
+    }
+
+    private void CopyOutputButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_lastTranslationText))
+            return;
+
+        if (ClipboardWriter.TrySetText(_lastTranslationText))
+            SetTranslationStatus("MainPanel.Status.Copied", "#FF16803C", "");
+        else
+            SetTranslationStatus("MainPanel.Status.CopyFailed", "#FFC2410C", "");
+    }
+
+    private void ClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        InputTextBox.Clear();
+        OutputTextBox.Clear();
+        _lastTranslationText = "";
+        CopyOutputButton.IsEnabled = false;
+        SetTranslationStatus("MainPanel.Status.Ready", "#FF16803C", "");
+    }
+
+    private void LoadSettings()
+    {
+        _isLoadingUiCulture = true;
+        UiCultureComboBox.ItemsSource = UiCultureCatalog.All;
+        UiCultureComboBox.SelectedValue = _localization.CurrentCulture.Name;
+        _isLoadingUiCulture = false;
+
+        EngineListBox.ItemsSource = null;
+        EngineListBox.ItemsSource = _config.Engines;
+
+        HotkeyBox.Text = _config.Hotkey.ToggleTranslationMode;
+        _pendingHotkey = _config.Hotkey.ToggleTranslationMode;
+        BallStartEnabledBox.IsChecked = _config.Ball.StartEnabled;
+        BallHideInFullscreenBox.IsChecked = _config.Ball.HideInFullscreen;
+        LaunchAtStartupBox.IsChecked = _config.LaunchAtStartup;
+
+        ClipboardFallbackBox.IsChecked = _config.ClipboardFallback;
+        RecentTranslationCacheBox.IsChecked = _config.RecentTranslationCacheEnabled;
+
+        FirstLanguageBox.Text = _config.FirstLanguage ?? "";
+        SecondLanguageBox.Text = _config.SecondLanguage ?? "English";
+
+        PopulateEngineSelectors();
+
+        if (EngineListBox.Items.Count > 0)
+            EngineListBox.SelectedIndex = 0;
+
+        ContextSelector.SelectedIndex = 0;
+        OutputTextBox.Clear();
+        SetTranslationStatus("MainPanel.Status.Ready", "#FF16803C", "");
+    }
+
+    private void UiCultureComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingUiCulture || UiCultureComboBox.SelectedValue is not string cultureName)
+            return;
+
+        var previousCulture = _localization.CurrentCulture.Name;
+        try
+        {
+            _localization.ChangeCulture(cultureName);
+            _config.UiCulture = cultureName;
+            _configManager.SaveConfig(_config);
+            SettingsStatusText.Text = L("Settings.UiLanguage.Applied");
+        }
+        catch
+        {
+            _isLoadingUiCulture = true;
+            UiCultureComboBox.SelectedValue = previousCulture;
+            _isLoadingUiCulture = false;
+            SettingsStatusText.Text = L("Settings.UiLanguage.Failed");
+        }
+    }
+
+    private void EngineListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (EngineListBox.SelectedItem is EngineConfig eng)
+        {
+            EngineNameBox.Text = eng.Name;
+            EngineIdBox.Text = eng.Id;
+            EngineEndpointBox.Text = eng.Endpoint ?? "";
+            EngineApiKeyBox.Text = eng.ApiKey ?? "";
+            EngineModelBox.Text = eng.Model;
+            EngineIsLocalBox.IsChecked = eng.IsLocal;
+        }
+
+        UpdateDeleteEngineButtonState();
+    }
+
+    private void AddEngine_Click(object sender, RoutedEventArgs e)
+    {
+        ApplySelectedEngineDraft();
+        var eng = new EngineConfig
+        {
+            Id = "new-engine",
+            Name = "New Engine",
+            Model = "default",
+            IsLocal = false
+        };
+        _config.Engines.Add(eng);
+        RefreshEngineList();
+        PopulateEngineSelectors();
+        EngineListBox.SelectedItem = eng;
+    }
+
+    private void DeleteEngine_Click(object sender, RoutedEventArgs e)
+    {
+        if (EngineListBox.SelectedItem is not EngineConfig selectedEngine || _config.Engines.Count <= 1)
+            return;
+
+        var confirmation = MessageBox.Show(
+            _localization.Format("Settings.Models.DeletePrompt", selectedEngine.Name),
+            L("Settings.Models.Delete"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        if (DefaultEngineSelector.SelectedItem is ComboBoxItem defaultItem && defaultItem.Tag is string defaultEngineId)
+            _config.DefaultEngine = defaultEngineId;
+
+        var selectedIndex = EngineListBox.SelectedIndex;
+        if (!ModelConfigurationEditor.TryDeleteEngine(_config, selectedEngine))
+            return;
+
+        RefreshEngineList();
+        PopulateEngineSelectors();
+        EngineListBox.SelectedIndex = Math.Min(selectedIndex, _config.Engines.Count - 1);
+        UpdateDeleteEngineButtonState();
+    }
+
+    private void UpdateDeleteEngineButtonState()
+    {
+        DeleteEngineButton.IsEnabled = EngineListBox.SelectedItem is EngineConfig && _config.Engines.Count > 1;
+    }
+
+    private void ApplySelectedEngineDraft()
+    {
+        if (EngineListBox.SelectedItem is EngineConfig eng)
+        {
+            eng.Name = EngineNameBox.Text;
+            eng.Id = EngineIdBox.Text;
+            eng.Endpoint = string.IsNullOrWhiteSpace(EngineEndpointBox.Text) ? null : EngineEndpointBox.Text;
+            eng.ApiKey = string.IsNullOrWhiteSpace(EngineApiKeyBox.Text) ? null : EngineApiKeyBox.Text;
+            eng.Model = EngineModelBox.Text;
+            eng.IsLocal = EngineIsLocalBox.IsChecked == true;
+        }
+    }
+
+    private void HotkeyBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        HotkeyBox.Focus();
+        e.Handled = true;
+    }
+
+    private void HotkeyBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        HotkeyStatusText.Text = L("Settings.Hotkey.Recording");
+    }
+
+    private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        e.Handled = true;
+        CaptureHotkey(e, HotkeyBox, HotkeyStatusText, value => _pendingHotkey = value);
+    }
+
+    private void CaptureHotkey(KeyEventArgs e, TextBox targetBox, TextBlock statusText, Action<string> setPendingHotkey)
+    {
+        var mainKey = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (mainKey is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+            or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin
+            or Key.ImeProcessed or Key.DeadCharProcessed)
+        {
+            statusText.Text = L("Settings.Hotkey.MainKeyRequired");
+            return;
+        }
+
+        var modifiers = Keyboard.Modifiers;
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt)) == 0)
+        {
+            statusText.Text = L("Settings.Hotkey.ModifierRequired");
+            return;
+        }
+
+        var hotkey = FormatHotkey(modifiers, mainKey);
+        if (!HotkeyService.TryParseHotkey(hotkey, out _, out _))
+        {
+            statusText.Text = L("Settings.Hotkey.Unrecognized");
+            return;
+        }
+
+        setPendingHotkey(hotkey);
+        targetBox.Text = hotkey;
+        statusText.Text = L("Settings.Hotkey.Recorded");
+    }
+
+    private static string FormatHotkey(ModifierKeys modifiers, Key key)
+    {
+        var parts = new List<string>();
+        if (modifiers.HasFlag(ModifierKeys.Control))
+            parts.Add("Ctrl");
+        if (modifiers.HasFlag(ModifierKeys.Shift))
+            parts.Add("Shift");
+        if (modifiers.HasFlag(ModifierKeys.Alt))
+            parts.Add("Alt");
+
+        parts.Add(key.ToString());
+        return string.Join("+", parts);
+    }
+
+    private void SaveAllSettings_Click(object sender, RoutedEventArgs e)
+    {
+        ApplySelectedEngineDraft();
+
+        _config.Ball.StartEnabled = BallStartEnabledBox.IsChecked == true;
+        _config.Ball.HideInFullscreen = BallHideInFullscreenBox.IsChecked == true;
+        _config.LaunchAtStartup = LaunchAtStartupBox.IsChecked == true;
+
+        if (DefaultEngineSelector.SelectedItem is ComboBoxItem engineItem && engineItem.Tag is string engineId)
+            _config.DefaultEngine = engineId;
+        EnsureDefaultEngineExists();
+
+        if (!HotkeyService.TryParseHotkey(_pendingHotkey, out _, out _))
+        {
+            HotkeyStatusText.Text = L("Settings.Hotkey.Invalid");
+            SettingsStatusText.Text = L("Settings.Hotkey.Invalid");
+            return;
+        }
+
+        _config.Hotkey.ToggleTranslationMode = _pendingHotkey;
+        _config.ClipboardFallback = ClipboardFallbackBox.IsChecked == true;
+        _config.RecentTranslationCacheEnabled = RecentTranslationCacheBox.IsChecked == true;
+        _config.FirstLanguage = FirstLanguageBox.Text.Trim();
+        _config.SecondLanguage = SecondLanguageBox.Text.Trim();
+        _promptManager.FirstLanguage = _config.FirstLanguage;
+        _promptManager.SecondLanguage = _config.SecondLanguage;
+
+        if (SettingsApplying != null && !SettingsApplying.Invoke(_config))
+        {
+            HotkeyStatusText.Text = L("Settings.Hotkey.Conflict");
+            SettingsStatusText.Text = L("Settings.Hotkey.Conflict");
+            return;
+        }
+
+        _configManager.SaveConfig(_config);
+
+        RegisterChangedEngines();
+        _translateService.SetDefaultEngine(_config.DefaultEngine);
+
+        RefreshEngineList();
+        PopulateEngineSelectors();
+        PopulateComparisonEngineItems();
+        PopulateSlotCountSelector();
+        SettingsStatusText.Text = L("Settings.Applied");
+    }
+
+    private string L(string key) => _localization.Get(key);
+
+    private string LocalizeError(Exception exception) => exception switch
+    {
+        TranslationValidationException validation => L(validation.MessageCode),
+        _ => exception.Message
+    };
+
+    private void RegisterChangedEngines()
+    {
+        var configuredEngineIds = _config.Engines.Select(e => e.Id).ToList();
+        _translateService.RetainOnlyEngines(configuredEngineIds);
+        foreach (var id in _appliedEngineSignatures.Keys.Except(configuredEngineIds).ToList())
+            _appliedEngineSignatures.Remove(id);
+
+        foreach (var engConfig in _config.Engines)
+        {
+            var signature = BuildEngineSignature(engConfig);
+            if (_appliedEngineSignatures.TryGetValue(engConfig.Id, out var appliedSignature) &&
+                appliedSignature == signature)
+            {
+                continue;
+            }
+
+            ITranslateEngine engine = engConfig.IsLocal
+                ? new OllamaEngine(engConfig)
+                : new OpenAIEngine(engConfig);
+            _translateService.RegisterEngine(engine);
+            _appliedEngineSignatures[engConfig.Id] = signature;
+        }
+    }
+
+    private void RefreshAppliedEngineSignatures()
+    {
+        _appliedEngineSignatures.Clear();
+        foreach (var engConfig in _config.Engines)
+            _appliedEngineSignatures[engConfig.Id] = BuildEngineSignature(engConfig);
+    }
+
+    private static string BuildEngineSignature(EngineConfig config)
+    {
+        return string.Join('\u001f',
+            config.Id,
+            config.Name,
+            config.Endpoint ?? "",
+            config.ApiKey ?? "",
+            config.Model,
+            config.IsLocal ? "local" : "remote");
+    }
+
+    private void RefreshEngineList()
+    {
+        var selected = EngineListBox.SelectedItem;
+        EngineListBox.ItemsSource = null;
+        EngineListBox.ItemsSource = _config.Engines;
+        if (selected is EngineConfig selectedEngine && _config.Engines.Contains(selectedEngine))
+            EngineListBox.SelectedItem = selectedEngine;
+    }
+
+    private void PopulateEngineSelectors()
+    {
+        EnsureDefaultEngineExists();
+        PopulateEngineSelector(EngineSelector, _config.DefaultEngine);
+        PopulateEngineSelector(DefaultEngineSelector, _config.DefaultEngine);
+    }
+
+    private void EnsureDefaultEngineExists()
+    {
+        if (_config.Engines.Any(e => e.Id == _config.DefaultEngine))
+            return;
+
+        _config.DefaultEngine = _config.Engines.FirstOrDefault()?.Id ?? "";
+    }
+
+    private void PopulateEngineSelector(ComboBox selector, string selectedEngineId)
+    {
+        selector.Items.Clear();
+        foreach (var eng in _config.Engines)
+            selector.Items.Add(new ComboBoxItem { Content = GetConfiguredEngineDisplayName(eng), Tag = eng.Id });
+
+        for (var i = 0; i < selector.Items.Count; i++)
+        {
+            if (selector.Items[i] is ComboBoxItem item && item.Tag is string tag && tag == selectedEngineId)
+            {
+                selector.SelectedIndex = i;
+                return;
+            }
+        }
+
+        if (selector.Items.Count > 0)
+            selector.SelectedIndex = 0;
+    }
+
+    private string GetEngineDisplayName(string? engineId)
+    {
+        var id = string.IsNullOrWhiteSpace(engineId) ? _translateService.DefaultEngineId : engineId;
+        var configured = _config.Engines.FirstOrDefault(engine => engine.Id == id);
+        return configured is null ? id : $"{GetConfiguredEngineDisplayName(configured)} ({id})";
+    }
+
+    private string GetConfiguredEngineDisplayName(EngineConfig engine) =>
+        EngineDisplayName.Get(engine, L);
+
+    private string LocalizeBuiltInModelText(string text)
+    {
+        var ollama = _config.Engines.FirstOrDefault(engine =>
+            engine.Id.Equals("ollama", StringComparison.OrdinalIgnoreCase));
+        return ollama is null
+            ? text
+            : EngineDisplayName.ReplaceBuiltInNames(text, GetConfiguredEngineDisplayName(ollama));
+    }
+
+    #region Comparison
+
+    private async Task RunComparison()
+    {
+        ErrorLogger.Trace("MainWindow.RunComparison enter");
+        if (_isComparing) return;
+        if (CompareSourceBox is null || _comparisonSlots.Count < 2)
+        {
+            ErrorLogger.Trace($"RunComparison: SourceBox null={CompareSourceBox is null}, slots={_comparisonSlots.Count}");
+            return;
+        }
+        _isComparing = true;
+        CompareStartButton.IsEnabled = false;
+        _comparisonCts?.Cancel();
+        _comparisonCts = new CancellationTokenSource();
+
+        _comparisonSession.SourceText = CompareSourceBox.Text;
+
+        // Simply reset state on existing slots — don't touch EngineId
+        foreach (var slot in _comparisonSlots)
+        {
+            if (string.IsNullOrEmpty(slot.EngineId)) continue;
+            slot.State = ComparisonSlotState.Translating;
+            slot.TranslatedText = null;
+            slot.ErrorMessage = null;
+        }
+        _comparisonSession.Slots = _comparisonSlots.ToList();
+
+        RefreshComparisonUi();
+        ErrorLogger.Trace($"RunComparison: before CompareAsync, {_comparisonSession.Slots.Count} slots");
+        var request = _promptManager.CreateQuickTranslationRequest(_comparisonSession.SourceText);
+        try
+        {
+            await _translateService.CompareAsync(_comparisonSession, request, _comparisonCts.Token);
+        }
+        finally
+        {
+            _isComparing = false;
+            CompareStartButton.IsEnabled = true;
+        }
+        ErrorLogger.Trace($"RunComparison: CompareAsync done");
+        RefreshComparisonUi();
+        SaveComparisonConfig();
+    }
+
+    private void RefreshComparisonUi()
+    {
+        PopulateSlotCountSelector();
+        LastRunLabel.Text = _comparisonSession.LastRunAt is { } t
+            ? $"上次对比: {GetRelativeTime(t)}"
+            : "";
+        CompareCardsScroller.ScrollToLeftEnd();
+    }
+
+    private void PopulateSlotCountSelector()
+    {
+        if (SlotCountSelector is null) return;
+        SlotCountSelector.SelectionChanged -= SlotCountSelector_SelectionChanged;
+        var engineCount = _translateService.GetRegisteredEngines().Count;
+        var current = SlotCountSelector.SelectedIndex;
+        SlotCountSelector.Items.Clear();
+        for (var i = 2; i <= engineCount; i++)
+            SlotCountSelector.Items.Add(i.ToString());
+        if (current >= 0 && current < SlotCountSelector.Items.Count)
+            SlotCountSelector.SelectedIndex = current;
+        else if (SlotCountSelector.Items.Count > 0)
+            SlotCountSelector.SelectedIndex = 0;
+        SlotCountSelector.SelectionChanged += SlotCountSelector_SelectionChanged;
+    }
+
+    private void PopulateComparisonEngineItems()
+    {
+        _comparisonEngineItems.Clear();
+        foreach (var eng in _translateService.GetRegisteredEngines())
+            _comparisonEngineItems.Add(new ComparisonEngineItem
+            {
+                Id = eng.ProviderId,
+                DisplayName = $"{eng.Name} ({eng.ModelId})"
+            });
+    }
+
+    private static string GetRelativeTime(DateTimeOffset t)
+    {
+        var ago = DateTimeOffset.Now - t;
+        if (ago.TotalSeconds < 60) return $"{(int)ago.TotalSeconds}秒前";
+        if (ago.TotalMinutes < 60) return $"{(int)ago.TotalMinutes}分钟前";
+        return $"{(int)ago.TotalHours}小时前";
+    }
+
+    private void SlotCountSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_comparisonSlots.Count == 0) return;
+        if (e.AddedItems.Count == 0) return;
+        var newCount = SlotCountSelector.SelectedIndex + 2;
+        _isCompareEngineSelectorChanging = true;
+        while (_comparisonSlots.Count < newCount)
+        {
+            var i = _comparisonSlots.Count;
+            _comparisonSlots.Add(new ComparisonSlot
+            {
+                EngineId = _comparisonEngineItems[i % _comparisonEngineItems.Count].Id,
+                EngineName = _comparisonEngineItems[i % _comparisonEngineItems.Count].DisplayName
+            });
+        }
+        while (_comparisonSlots.Count > newCount)
+            _comparisonSlots.RemoveAt(_comparisonSlots.Count - 1);
+        _comparisonSession.Slots = _comparisonSlots.ToList();
+        _isCompareEngineSelectorChanging = false;
+        RefreshComparisonUi();
+    }
+
+    private async void CompareStartButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunComparison();
+    }
+
+    private void CompareCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ComparisonSlot slot } && !string.IsNullOrWhiteSpace(slot.TranslatedText))
+        {
+            ClipboardWriter.TrySetText(slot.TranslatedText);
+        }
+    }
+
+    private async void CompareRetryButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ComparisonSlot slot })
+        {
+            var retryRequest = _promptManager.CreateQuickTranslationRequest(_comparisonSession.SourceText);
+            await _translateService.RetrySlotAsync(slot, retryRequest);
+            RefreshComparisonUi();
+        }
+    }
+
+    private async void CompareEngineSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isCompareEngineSelectorChanging) return;
+        if (e.AddedItems.Count == 0) return;
+        if (sender is ComboBox { DataContext: ComparisonSlot slot, SelectedValue: string engineId }
+            && !string.IsNullOrEmpty(engineId))
+        {
+            var oldEngineId = slot.EngineId;
+            slot.EngineId = engineId;
+            ErrorLogger.Trace($"CompareEngineSelector: slot switched from {oldEngineId} to {engineId}");
+            if (_comparisonSession.SourceText.Length == 0) return;
+            var retryRequest = _promptManager.CreateQuickTranslationRequest(_comparisonSession.SourceText);
+            await _translateService.RetrySlotAsync(slot, retryRequest);
+            LastRunLabel.Text = _comparisonSession.LastRunAt is { } t
+                ? $"上次对比: {GetRelativeTime(t)}"
+                : "";
+        }
+    }
+
+    private void CompareSourcePanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Height > 10)
+            ComparisonCardHeight = e.NewSize.Height;
+    }
+
+    private void RestoreComparisonSlots()
+    {
+        if (_comparisonEngineItems.Count < 2) return;
+        var config = _config.Comparison;
+        var count = Math.Clamp(config.SlotCount, 2, _comparisonEngineItems.Count);
+        _isCompareEngineSelectorChanging = true;
+        _comparisonSlots.Clear();
+        for (var i = 0; i < count; i++)
+        {
+            string engineId;
+            if (i < config.EngineIds.Count && _comparisonEngineItems.Any(e => e.Id == config.EngineIds[i]))
+                engineId = config.EngineIds[i];
+            else
+                engineId = _comparisonEngineItems[i % _comparisonEngineItems.Count].Id;
+
+            _comparisonSlots.Add(new ComparisonSlot
+            {
+                EngineId = engineId,
+                EngineName = _comparisonEngineItems.First(e => e.Id == engineId).DisplayName
+            });
+        }
+        _isCompareEngineSelectorChanging = false;
+        SlotCountSelector.SelectedIndex = count - 2;
+    }
+
+    private void SaveComparisonConfig()
+    {
+        _config.Comparison.SlotCount = _comparisonSlots.Count;
+        _config.Comparison.EngineIds = _comparisonSlots.Select(s => s.EngineId).ToList();
+        _configManager.SaveConfig(_config);
+    }
+
+    #endregion
+
+    private void OnCultureChanged(object? sender, EventArgs e) => RefreshLocalizedRuntimeText();
+
+    private void RefreshLocalizedRuntimeText()
+    {
+        StatusText.Text = _localization.Format(_translationStatusKey, _translationStatusArguments);
+        TranslationMetaText.Text = LocalizeBuiltInModelText(TranslationMetaText.Text);
+        HotkeyStatusText.Text = L("Settings.Hotkey.Hint");
+        TranslateButton.Content = TranslateButton.IsEnabled
+            ? L(LocalizationKeys.MainPanelTranslate)
+            : L("MainPanel.Status.Translating");
+        RefreshEngineList();
+        PopulateEngineSelectors();
+    }
+
+    private void SetTranslationStatus(string key, string color, string meta, params object?[] arguments)
+    {
+        _translationStatusKey = key;
+        _translationStatusArguments = arguments;
+        StatusText.Text = _localization.Format(key, arguments);
+        TranslationMetaText.Text = meta;
+        StatusDot.Fill = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _localization.CultureChanged -= OnCultureChanged;
+        base.OnClosed(e);
+    }
+}

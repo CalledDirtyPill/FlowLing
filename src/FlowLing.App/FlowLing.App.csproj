@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>Assets\Icons\FlowLing.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Icons\Tray.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FlowLing.Core\FlowLing.Core.csproj" />
+    <ProjectReference Include="..\FlowLing.UiaWorker\FlowLing.UiaWorker.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Debug/development: copy UiaWorker build output for F5 -->
+  <Target Name="CopyUiaWorkerOutput" AfterTargets="Build">
+    <ItemGroup>
+      <UiaWorkerOutput Include="..\FlowLing.UiaWorker\bin\$(Configuration)\$(TargetFramework)\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(UiaWorkerOutput)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(OutputPath)FlowLing.UiaWorker.exe"
+          DestinationFiles="$(OutputPath)FlowLing.UiaWorker.Fast.exe"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(OutputPath)FlowLing.UiaWorker.exe"
+          DestinationFiles="$(OutputPath)FlowLing.UiaWorker.Deep.exe"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!--
+    Multi-file publish: ensure FlowLing.UiaWorker.exe is also published.
+    For framework-dependent: copies build output (fast, no duplication).
+    For self-contained: publishes worker to same dir (runtime DLLs overlap, no extra size).
+    Only when PublishSingleFile is NOT set.
+  -->
+  <Target Name="CopyUiaWorkerOutputForPublish" AfterTargets="Publish"
+          Condition="'$(PublishSingleFile)' != 'true' And '$(SelfContained)' != 'true'">
+    <ItemGroup>
+      <UiaWorkerOutput Include="..\FlowLing.UiaWorker\bin\$(Configuration)\$(TargetFramework)\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(UiaWorkerOutput)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PublishDir)FlowLing.UiaWorker.exe"
+          DestinationFiles="$(PublishDir)FlowLing.UiaWorker.Fast.exe"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PublishDir)FlowLing.UiaWorker.exe"
+          DestinationFiles="$(PublishDir)FlowLing.UiaWorker.Deep.exe"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishUiaWorkerForMultiFile" AfterTargets="Publish"
+          Condition="'$(PublishSingleFile)' != 'true' And '$(SelfContained)' == 'true'">
+    <PropertyGroup>
+      <_UiaWorkerMultiPubDir>$(TEMP)\FlowLingUiaWorkerMultiPub\</_UiaWorkerMultiPubDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_UiaWorkerMultiPubDir)" />
+    <MSBuild Projects="..\FlowLing.UiaWorker\FlowLing.UiaWorker.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);PublishDir=$(_UiaWorkerMultiPubDir);SelfContained=true" />
+    <ItemGroup>
+      <UiaWorkerPubOutput Include="$(_UiaWorkerMultiPubDir)**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(UiaWorkerPubOutput)" DestinationFolder="$(PublishDir)%(RecursiveDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PublishDir)FlowLing.UiaWorker.exe"
+          DestinationFiles="$(PublishDir)FlowLing.UiaWorker.Fast.exe"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PublishDir)FlowLing.UiaWorker.exe"
+          DestinationFiles="$(PublishDir)FlowLing.UiaWorker.Deep.exe"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

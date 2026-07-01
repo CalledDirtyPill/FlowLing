@@ -1,0 +1,584 @@
+using FlowLing.Core.Engines;
+using FlowLing.Core.Models;
+using Newtonsoft.Json;
+using System.Diagnostics;
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace FlowLing.Core.Services;
+
+public class TranslateService : IDisposable
+{
+    private static readonly object DiagnosticWriteLock = new();
+    private readonly Dictionary<string, ITranslateEngine> _engines = new();
+    private readonly object _usageBreakdownLock = new();
+    private readonly Dictionary<(string providerId, string modelId, TranslationMode mode), MutableTokenUsage>
+        _usageBreakdown = new();
+    private TranslationDiagnosticsOptions _diagnosticsOptions;
+    private long _firstAttemptSuccessCount;
+    private long _correctionAttemptCount;
+    private long _correctionSuccessCount;
+    private long _finalFailureCount;
+    private long _inputTokenCount;
+    private long _outputTokenCount;
+    private long _cachedInputTokenCount;
+    private long _totalTokenCount;
+    private long _missingUsageCount;
+
+    public string DefaultEngineId { get; private set; } = "";
+
+    public TranslateService() : this(null)
+    {
+    }
+
+    public TranslateService(TranslationDiagnosticsOptions? diagnosticsOptions)
+    {
+        _diagnosticsOptions = diagnosticsOptions ?? TranslationDiagnosticsOptions.Disabled();
+    }
+
+    public void UpdateDiagnosticsOptions(TranslationDiagnosticsOptions diagnosticsOptions)
+    {
+        _diagnosticsOptions = diagnosticsOptions;
+    }
+
+    public void RegisterEngine(ITranslateEngine engine)
+    {
+        if (_engines.TryGetValue(engine.ProviderId, out var existing) &&
+            !ReferenceEquals(existing, engine))
+        {
+            existing.Dispose();
+        }
+
+        _engines[engine.ProviderId] = engine;
+        if (string.IsNullOrEmpty(DefaultEngineId))
+            DefaultEngineId = engine.ProviderId;
+    }
+
+    public void SetDefaultEngine(string engineId)
+    {
+        if (!_engines.ContainsKey(engineId))
+            throw new ArgumentException($"Engine '{engineId}' is not registered.");
+        DefaultEngineId = engineId;
+    }
+
+    public IReadOnlyList<ITranslateEngine> GetRegisteredEngines()
+    {
+        return _engines.Values.ToList().AsReadOnly();
+    }
+
+    public void RetainOnlyEngines(IEnumerable<string> providerIds)
+    {
+        var retained = providerIds.ToHashSet(StringComparer.Ordinal);
+        foreach (var id in _engines.Keys.ToList())
+        {
+            if (retained.Contains(id))
+                continue;
+
+            _engines[id].Dispose();
+            _engines.Remove(id);
+        }
+
+        if (!_engines.ContainsKey(DefaultEngineId))
+            DefaultEngineId = _engines.Keys.FirstOrDefault() ?? "";
+    }
+
+    public ITranslateEngine? GetDefaultEngine()
+    {
+        return _engines.TryGetValue(DefaultEngineId, out var engine) ? engine : null;
+    }
+
+    public Task<string> Translate(
+        string text,
+        string systemPrompt,
+        CancellationToken ct,
+        string? engineId = null)
+    {
+        var targetLanguage = MatchPromptField(systemPrompt, "TARGET_LANGUAGE");
+        var sourceLanguageHint = MatchPromptField(systemPrompt, "SOURCE_LANGUAGE_DETECTED");
+        return Translate(
+            new TranslationRequest(
+                text,
+                sourceLanguageHint,
+                targetLanguage,
+                systemPrompt),
+            ct,
+            engineId);
+    }
+
+    public async Task<string> Translate(
+        TranslationRequest request,
+        CancellationToken ct,
+        string? engineId = null)
+    {
+        var id = engineId ?? DefaultEngineId;
+        if (!_engines.TryGetValue(id, out var engine))
+            throw new ArgumentException($"Engine '{id}' is not registered.");
+
+        var text = request.SourceText;
+        var targetLanguage = request.TargetLanguage;
+        var systemPrompt = request.SystemPrompt;
+        var diagnosticAttempts = new List<TranslationDiagnosticAttempt>();
+        var initialRequest = request with
+        {
+            Attempt = TranslationAttempt.Initial,
+            PreviousOutput = null,
+            ValidationFailureCode = null
+        };
+        var initialResponse = await engine.Translate(initialRequest, ct);
+        RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, initialResponse.Usage);
+        var rawOutput = initialResponse.Content;
+        var parsed = StructuredTranslationOutput.Analyze(rawOutput);
+        var validation = IsLengthTruncated(initialResponse.FinishReason)
+            ? TranslationValidationResult.Failure(
+                TranslationValidationFailureCode.OutputTruncated,
+                "The model output was truncated by its token limit.")
+            : TranslationResultValidator.Validate(text, targetLanguage, parsed);
+        diagnosticAttempts.Add(new TranslationDiagnosticAttempt(
+            "initial", rawOutput, parsed, validation, initialResponse.Usage, initialResponse.FinishReason));
+
+        if (validation.IsValid)
+        {
+            Interlocked.Increment(ref _firstAttemptSuccessCount);
+        }
+        else
+        {
+            Interlocked.Increment(ref _correctionAttemptCount);
+            ct.ThrowIfCancellationRequested();
+            var correctionPrompt = BuildCorrectionPrompt(
+                systemPrompt,
+                request.TargetLanguageCode,
+                validation.FailureCode);
+            var correctionRequest = request with
+            {
+                SystemPrompt = correctionPrompt,
+                Attempt = TranslationAttempt.Correction,
+                PreviousOutput = null,
+                ValidationFailureCode = validation.FailureCode,
+                MaxOutputTokens = ExpandCorrectionBudget(request)
+            };
+            var correctedResponse = await engine.Translate(correctionRequest, ct);
+            RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, correctedResponse.Usage);
+            var correctedRawOutput = correctedResponse.Content;
+            var correctedParsed = StructuredTranslationOutput.Analyze(correctedRawOutput);
+            var correctedValidation = IsLengthTruncated(correctedResponse.FinishReason)
+                ? TranslationValidationResult.Failure(
+                    TranslationValidationFailureCode.OutputTruncated,
+                    "The model output was truncated by its token limit.")
+                : TranslationResultValidator.Validate(text, targetLanguage, correctedParsed);
+            diagnosticAttempts.Add(new TranslationDiagnosticAttempt(
+                "correction", correctedRawOutput, correctedParsed, correctedValidation,
+                correctedResponse.Usage, correctedResponse.FinishReason));
+
+            if (!correctedValidation.IsValid)
+            {
+                Interlocked.Increment(ref _finalFailureCount);
+                WriteLlmOutputDiagnosticIfEnabled(
+                    engine.ProviderId,
+                    engine.ModelId,
+                    request.Mode,
+                    text,
+                    correctionPrompt,
+                    diagnosticAttempts,
+                    "");
+
+                throw new TranslationValidationException(
+                    validation.FailureCode,
+                    correctedValidation.FailureCode);
+            }
+
+            Interlocked.Increment(ref _correctionSuccessCount);
+            rawOutput = correctedRawOutput;
+            parsed = correctedParsed;
+            systemPrompt = correctionPrompt;
+        }
+
+        var finalOutput = StripWrappingQuotes(parsed.Translation, text);
+
+        WriteLlmOutputDiagnosticIfEnabled(
+            engine.ProviderId,
+            engine.ModelId,
+            request.Mode,
+            text,
+            systemPrompt,
+            diagnosticAttempts,
+            finalOutput);
+
+        return finalOutput;
+    }
+
+    public TranslationMetricsSnapshot GetMetricsSnapshot()
+    {
+        IReadOnlyList<TranslationUsageBreakdown> usageBreakdown;
+        lock (_usageBreakdownLock)
+        {
+            usageBreakdown = _usageBreakdown.Select(pair => new TranslationUsageBreakdown(
+                pair.Key.providerId,
+                pair.Key.modelId,
+                pair.Key.mode,
+                pair.Value.InputTokens,
+                pair.Value.OutputTokens,
+                pair.Value.CachedInputTokens,
+                pair.Value.TotalTokens,
+                pair.Value.MissingUsageCount)).ToList();
+        }
+
+        return new TranslationMetricsSnapshot(
+            Interlocked.Read(ref _firstAttemptSuccessCount),
+            Interlocked.Read(ref _correctionAttemptCount),
+            Interlocked.Read(ref _correctionSuccessCount),
+            Interlocked.Read(ref _finalFailureCount),
+            Interlocked.Read(ref _inputTokenCount),
+            Interlocked.Read(ref _outputTokenCount),
+            Interlocked.Read(ref _cachedInputTokenCount),
+            Interlocked.Read(ref _totalTokenCount),
+            Interlocked.Read(ref _missingUsageCount),
+            usageBreakdown);
+    }
+
+    private void RecordUsage(
+        string providerId,
+        string modelId,
+        TranslationMode mode,
+        TokenUsage? usage)
+    {
+        if (usage == null)
+        {
+            Interlocked.Increment(ref _missingUsageCount);
+        }
+        else
+        {
+            Interlocked.Add(ref _inputTokenCount, usage.InputTokens);
+            Interlocked.Add(ref _outputTokenCount, usage.OutputTokens);
+            Interlocked.Add(ref _cachedInputTokenCount, usage.CachedInputTokens);
+            Interlocked.Add(ref _totalTokenCount, usage.TotalTokens);
+        }
+
+        lock (_usageBreakdownLock)
+        {
+            var key = (providerId, modelId, mode);
+            if (!_usageBreakdown.TryGetValue(key, out var breakdown))
+            {
+                breakdown = new MutableTokenUsage();
+                _usageBreakdown[key] = breakdown;
+            }
+
+            if (usage == null)
+            {
+                breakdown.MissingUsageCount++;
+            }
+            else
+            {
+                breakdown.InputTokens += usage.InputTokens;
+                breakdown.OutputTokens += usage.OutputTokens;
+                breakdown.CachedInputTokens += usage.CachedInputTokens;
+                breakdown.TotalTokens += usage.TotalTokens;
+            }
+        }
+    }
+
+    private static bool IsLengthTruncated(string? finishReason)
+    {
+        return string.Equals(finishReason, "length", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int ExpandCorrectionBudget(TranslationRequest request)
+    {
+        var current = request.MaxOutputTokens ??
+            TranslationTokenBudget.Calculate(request.SourceText, request.Mode);
+        var maximum = request.Mode == TranslationMode.Quick ? 512 : 4096;
+        return Math.Min(current * 2, maximum);
+    }
+
+    private static string BuildCorrectionPrompt(
+        string systemPrompt,
+        string targetLanguage,
+        TranslationValidationFailureCode failureCode)
+    {
+        return systemPrompt + "\n\n" +
+            $"retry={failureCode}; target={targetLanguage}; translate again.";
+    }
+
+    public async Task CompareAsync(
+        ComparisonSession session,
+        TranslationRequest baseRequest,
+        CancellationToken ct = default)
+    {
+        session.LastRunAt = DateTimeOffset.Now;
+
+        var tasks = session.Slots.Select(async slot =>
+        {
+            slot.State = ComparisonSlotState.Translating;
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                if (string.IsNullOrEmpty(slot.EngineId) || !_engines.TryGetValue(slot.EngineId!, out var engine))
+                {
+                    slot.State = ComparisonSlotState.Error;
+                    slot.ErrorMessage = "Engine not found";
+                    ErrorLogger.Trace($"CompareAsync: EngineId '{slot.EngineId ?? "(null)"}' not found");
+                    return;
+                }
+
+                slot.EngineName = engine.Name;
+                slot.ModelId = engine.ModelId;
+
+                ErrorLogger.Trace($"CompareAsync: calling {engine.Name} ({engine.ModelId})");
+                slot.TranslatedText = await Translate(baseRequest, ct, slot.EngineId);
+                slot.State = ComparisonSlotState.Completed;
+                ErrorLogger.Trace($"CompareAsync: {engine.Name} completed, result length={slot.TranslatedText?.Length ?? 0}");
+            }
+            catch (OperationCanceledException)
+            {
+                slot.State = ComparisonSlotState.Error;
+                slot.ErrorMessage = "Cancelled";
+                ErrorLogger.Trace($"CompareAsync: {slot.EngineId} cancelled");
+            }
+            catch (Exception ex)
+            {
+                slot.State = ComparisonSlotState.Error;
+                slot.ErrorMessage = ex.Message;
+                ErrorLogger.Log(ex, $"CompareAsync slot '{slot.EngineId}'");
+            }
+            finally
+            {
+                sw.Stop();
+                slot.ElapsedMs = sw.ElapsedMilliseconds;
+            }
+        });
+
+        await Task.WhenAll(tasks);
+    }
+
+    public async Task RetrySlotAsync(
+        ComparisonSlot slot,
+        TranslationRequest baseRequest,
+        CancellationToken ct = default)
+    {
+        slot.State = ComparisonSlotState.Translating;
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            if (!_engines.TryGetValue(slot.EngineId, out _))
+            {
+                slot.State = ComparisonSlotState.Error;
+                slot.ErrorMessage = "Engine not found";
+                return;
+            }
+
+            slot.TranslatedText = await Translate(baseRequest, ct, slot.EngineId);
+            slot.State = ComparisonSlotState.Completed;
+        }
+        catch (OperationCanceledException)
+        {
+            slot.State = ComparisonSlotState.Error;
+            slot.ErrorMessage = "Cancelled";
+        }
+        catch (Exception ex)
+        {
+            slot.State = ComparisonSlotState.Error;
+            slot.ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            sw.Stop();
+            slot.ElapsedMs = sw.ElapsedMilliseconds;
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var engine in _engines.Values)
+            engine.Dispose();
+
+        _engines.Clear();
+        DefaultEngineId = "";
+    }
+
+    internal static string StripWrappingQuotes(string translated, string original)
+    {
+        var trimmed = translated.Trim();
+        if (trimmed.Length < 2)
+            return translated;
+
+        if (IsWrappedInQuotes(original.Trim()))
+            return translated;
+
+        var first = trimmed[0];
+        var last = trimmed[^1];
+        if (!IsMatchingQuotePair(first, last))
+            return translated;
+
+        return trimmed[1..^1].Trim();
+    }
+
+    private static bool IsWrappedInQuotes(string text)
+    {
+        return text.Length >= 2 && IsMatchingQuotePair(text[0], text[^1]);
+    }
+
+    private static bool IsMatchingQuotePair(char first, char last)
+    {
+        return (first, last) switch
+        {
+            ('"', '"') => true,
+            ('\'', '\'') => true,
+            ('“', '”') => true,
+            ('‘', '’') => true,
+            ('「', '」') => true,
+            ('『', '』') => true,
+            ('《', '》') => true,
+            _ => false
+        };
+    }
+
+    private void WriteLlmOutputDiagnosticIfEnabled(
+        string engineId,
+        string modelId,
+        TranslationMode mode,
+        string sourceText,
+        string systemPrompt,
+        IReadOnlyList<TranslationDiagnosticAttempt> attempts,
+        string finalOutput)
+    {
+        if (!_diagnosticsOptions.LlmOutputEnabled)
+            return;
+
+        try
+        {
+            Directory.CreateDirectory(_diagnosticsOptions.DirectoryPath);
+            var path = Path.Combine(_diagnosticsOptions.DirectoryPath, "llm-output-latest.json");
+            var lastAttempt = attempts[^1];
+            var parsed = lastAttempt.Parsed;
+            var diagnostic = new
+            {
+                timestamp = DateTimeOffset.UtcNow,
+                engineId,
+                modelId,
+                mode = mode == TranslationMode.Quick ? "quick" : "fine",
+                sourceText,
+                systemPrompt,
+                rawOutput = lastAttempt.RawOutput,
+                parsedOutput = parsed.Translation,
+                finalOutput,
+                parsedAsJson = parsed.ParsedAsJson,
+                translationFieldFound = parsed.TranslationFieldFound,
+                targetLanguage = MatchPromptField(systemPrompt, "TARGET_LANGUAGE"),
+                sourceLanguageDetected = MatchPromptField(systemPrompt, "SOURCE_LANGUAGE_DETECTED"),
+                attempts = attempts.Select(attempt => new
+                {
+                    attempt = attempt.Attempt,
+                    rawOutput = attempt.RawOutput,
+                    parseKind = attempt.Parsed.ParseKind.ToString(),
+                    parsedOutput = attempt.Parsed.Translation,
+                    sourceLanguage = attempt.Parsed.SourceLanguage,
+                    targetLanguage = attempt.Parsed.TargetLanguage,
+                    validationFailureCode = attempt.Validation.IsValid
+                        ? null
+                        : attempt.Validation.FailureCode.ToString(),
+                    similarity = attempt.Validation.Similarity,
+                    targetScriptRatio = attempt.Validation.TargetScriptRatio,
+                    finishReason = attempt.FinishReason,
+                    usage = attempt.Usage == null ? null : new
+                    {
+                        inputTokens = attempt.Usage.InputTokens,
+                        outputTokens = attempt.Usage.OutputTokens,
+                        cachedInputTokens = attempt.Usage.CachedInputTokens,
+                        totalTokens = attempt.Usage.TotalTokens
+                    }
+                })
+            };
+
+            WriteDiagnosticFileAtomically(
+                path,
+                JsonConvert.SerializeObject(diagnostic, Formatting.Indented));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[FlowLing] Failed to write LLM diagnostic: {ex.Message}");
+        }
+    }
+
+    internal static void WriteDiagnosticFileAtomically(string path, string content)
+    {
+        lock (DiagnosticWriteLock)
+        {
+            var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, content);
+                File.Move(tempPath, path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+        }
+    }
+
+    private static string MatchPromptField(string systemPrompt, string fieldName)
+    {
+        var match = Regex.Match(
+            systemPrompt,
+            $"^{Regex.Escape(fieldName)}:\\s*(?<value>.+)$",
+            RegexOptions.Multiline);
+
+        return match.Success ? match.Groups["value"].Value.Trim() : "";
+    }
+
+    private sealed record TranslationDiagnosticAttempt(
+        string Attempt,
+        string RawOutput,
+        StructuredTranslationParseResult Parsed,
+        TranslationValidationResult Validation,
+        TokenUsage? Usage,
+        string? FinishReason);
+
+    private sealed class MutableTokenUsage
+    {
+        public long InputTokens { get; set; }
+        public long OutputTokens { get; set; }
+        public long CachedInputTokens { get; set; }
+        public long TotalTokens { get; set; }
+        public long MissingUsageCount { get; set; }
+    }
+}
+
+public class TranslationDiagnosticsOptions
+{
+    public bool LlmOutputEnabled { get; set; }
+    public string DirectoryPath { get; set; } = GetDefaultDirectoryPath();
+
+    public static TranslationDiagnosticsOptions Disabled()
+    {
+        return new TranslationDiagnosticsOptions();
+    }
+
+    public static string GetDefaultDirectoryPath()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return Path.Combine(appData, "FlowLing", "diagnostics");
+    }
+}
+
+public sealed record TranslationMetricsSnapshot(
+    long FirstAttemptSuccessCount,
+    long CorrectionAttemptCount,
+    long CorrectionSuccessCount,
+    long FinalFailureCount,
+    long InputTokenCount,
+    long OutputTokenCount,
+    long CachedInputTokenCount,
+    long TotalTokenCount,
+    long MissingUsageCount,
+    IReadOnlyList<TranslationUsageBreakdown> UsageBreakdown);
+
+public sealed record TranslationUsageBreakdown(
+    string ProviderId,
+    string ModelId,
+    TranslationMode Mode,
+    long InputTokenCount,
+    long OutputTokenCount,
+    long CachedInputTokenCount,
+    long TotalTokenCount,
+    long MissingUsageCount);

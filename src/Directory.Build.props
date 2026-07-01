@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <!-- 版本号从此处单一输入 -->
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+
+    <!-- 产品元数据 -->
+    <Product>FlowLing</Product>
+    <Company>FlowLing</Company>
+    <Description>轻量、快速、低打扰的 Windows AI 翻译工具</Description>
+    <FileDescription>FlowLing</FileDescription>
+    <Copyright>Copyright (c) FlowLing Contributors</Copyright>
+  </PropertyGroup>
+</Project>

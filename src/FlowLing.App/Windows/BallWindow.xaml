@@ -1,0 +1,295 @@
+<Window x:Class="FlowLing.App.Windows.BallWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Width="52" Height="52"
+        ResizeMode="NoResize">
+    <Window.Resources>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E5E7EB"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#242428"/>
+        <Style x:Key="PopupButton" TargetType="Button">
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="#FFFFFFFF"/>
+            <Setter Property="Foreground" Value="#FF3F3F46"/>
+            <Setter Property="BorderBrush" Value="#FFD8D9DE"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.58"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FFECEDEF"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#FFE1E3E7"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="PrimaryPopupButton" TargetType="Button" BasedOn="{StaticResource PopupButton}">
+            <Setter Property="Background" Value="#FF676772"/>
+            <Setter Property="Foreground" Value="#FFFFFFFF"/>
+            <Setter Property="BorderBrush" Value="#FF676772"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FF5B5B65"/>
+                    <Setter Property="BorderBrush" Value="#FF5B5B65"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#FF4F4F58"/>
+                    <Setter Property="BorderBrush" Value="#FF4F4F58"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="BallRoot"
+          MouseEnter="HoverArea_MouseEnter"
+          MouseLeave="HoverArea_MouseLeave">
+        <Border x:Name="BallShape"
+                Width="44" Height="44"
+                Background="Transparent"
+                MouseLeftButtonDown="Ball_MouseLeftButtonDown"
+                MouseMove="Ball_MouseMove"
+                MouseLeftButtonUp="Ball_MouseLeftButtonUp"
+                MouseRightButtonUp="Ball_MouseRightButtonUp"
+                Cursor="Hand">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.28"/>
+            </Border.Effect>
+            <Grid x:Name="BallIconRoot">
+                <Viewbox x:Name="BallIcon"
+                         Width="38"
+                         Height="38"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         Stretch="Uniform">
+                    <Canvas x:Name="BallIconCanvas"
+                            Width="1024"
+                            Height="1024"
+                            RenderTransformOrigin="0,0">
+                        <Canvas.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="BallIconScale"
+                                                ScaleX="1"
+                                                ScaleY="1"
+                                                CenterX="512"
+                                                CenterY="512"/>
+                                <RotateTransform x:Name="BallIconRotation"
+                                                 Angle="0"
+                                                 CenterX="512"
+                                                 CenterY="512"/>
+                            </TransformGroup>
+                        </Canvas.RenderTransform>
+                        <Canvas.Resources>
+                            <Geometry x:Key="StaticBallPetal1">M489.7 0.6C458.131 4.328 428.282 16.988 403.66 37.093 379.037 57.199 360.664 83.914 350.7 114.1 343.6 134.7 339.3 156.1 333.3 202.6 326.3 256 321.5 273.6 310.6 284.6 303.8 291.4 298.6 293.2 277.9 296.2 257 299.1 245.9 302.3 234.7 308.7 216.588 318.508 201.796 333.474 192.2 351.7 178 380 180.2 411.7 198.7 442.9 215.343 469.159 238.537 490.63 266 505.2 278 511.4 282.2 512 273.4 506.2 263.445 498.996 255.213 489.672 249.3 478.9 244.857 470.286 242.397 460.788 242.1 451.1 240.5 423.1 255.4 401 284.5 388.2 295.8 383.4 306.5 380.4 333.1 375.2 345.4 372.7 359.2 369.5 363.9 368 388.5 360.3 402.6 349.1 411.9 330 415.9 321.5 417.4 316 424.1 281.1 428.1 261 432.8 245.7 439.3 231.8 456.8 194.8 491 164 536.3 144.7 589.3 122.1 639.6 125.5 667.6 153.5 675.896 160.798 682.194 170.091 685.9 180.5 690.841 192.046 693.131 204.553 692.6 217.1 692.6 232.8 692.1 236.8 688.3 254.6 686.9 261.5 685.8 268.6 686 270.6 686.2 273.4 687 271.4 690 261.1 700.3 224.9 702.1 198.1 696.3 169.1 687.6 126.5 662.3 80.8 630.1 49.6 605.829 25.019 574.644 8.415 540.7 2 530.7 0.2 499.3-0.7 489.7 0.6Z</Geometry>
+                            <Geometry x:Key="StaticBallPetal2">M810.925 627.013C823.482 597.81 827.442 565.63 822.341 534.254 817.241 502.877 803.291 473.608 782.131 449.886 767.841 433.437 751.458 419.013 714.188 390.567 671.442 357.805 658.6 344.848 654.524 329.908 652.035 320.619 653.076 315.216 660.828 295.789 668.767 276.239 671.545 265.026 671.603 252.127 672.165 231.537 666.6 211.244 655.614 193.821 638.205 167.373 609.652 153.429 573.382 153.85 542.32 155.134 512.128 164.485 485.779 180.984 474.41 188.276 471.79 191.613 481.213 186.892 492.429 181.873 504.62 179.406 516.905 179.671 526.587 180.13 536.042 182.749 544.581 187.335 569.63 199.95 581.319 223.904 577.854 255.505 576.361 267.691 573.609 278.458 564.812 304.094 560.827 315.996 556.699 329.547 555.648 334.367 550.016 359.522 552.665 377.333 564.557 394.937 569.918 402.651 573.931 406.7 600.805 429.952 616.212 443.466 627.112 455.187 635.9 467.766 659.193 501.421 668.767 546.439 662.831 595.32 655.903 652.52 627.809 694.381 589.56 704.629 579.092 708.165 567.895 708.973 557.027 706.978 544.558 705.484 532.581 701.213 521.981 694.48 508.384 686.63 505.17 684.197 491.655 672.006 486.379 667.344 480.781 662.841 478.948 662.014 476.424 660.787 477.756 662.48 485.176 670.228 511.376 697.248 533.685 712.207 561.7 721.684 602.943 735.45 655.17 736.389 698.29 724.103 731.714 715.375 761.685 696.67 784.213 670.481 790.772 662.72 807.251 635.977 810.925 627.013Z</Geometry>
+                            <Geometry x:Key="StaticBallPetal3">M107.823 591.996C126.836 617.472 152.724 636.992 182.447 648.262 212.17 659.534 244.493 662.087 275.617 655.624 297.007 651.472 317.69 644.496 360.96 626.442 410.706 605.805 428.348 601.161 443.324 605.101 452.613 607.59 456.772 611.193 469.72 627.62 482.681 644.27 491.003 652.283 502.145 658.782 519.695 669.564 540.052 674.891 560.634 674.089 592.243 672.236 618.596 654.481 636.366 622.859 650.785 595.317 657.783 564.495 656.669 533.426 656.039 519.934 654.458 515.996 653.835 526.517 652.574 538.741 648.615 550.532 642.243 561.038 637.004 569.193 630.009 576.073 621.767 581.174 598.318 596.56 571.729 594.706 546.094 575.904 536.287 568.518 528.339 560.752 510.536 540.316 502.221 530.913 492.55 520.562 488.9 517.242 469.932 499.788 453.183 493.177 431.992 494.673 422.63 495.459 417.117 496.91 383.543 508.557 364.136 515.143 348.536 518.723 333.248 520.044 292.455 523.388 248.681 509.17 209.317 479.589 163.245 444.99 141.039 399.729 151.288 361.48 153.46 350.647 158.359 340.546 165.521 332.132 173.049 322.08 182.736 313.843 193.867 308.029 207.464 300.179 211.178 298.612 228.493 293.003 235.169 290.766 241.868 288.168 243.5 286.995 245.824 285.422 243.692 285.729 233.272 288.281 196.772 297.461 172.663 309.302 150.448 328.825 117.905 357.66 90.978 402.42 80.058 445.906 70.905 479.216 72.119 514.525 83.535 547.129 86.976 556.689 101.897 584.332 107.823 591.996Z</Geometry>
+                            <Geometry x:Key="IdleBallPetal">M490 1C430 7 379 48 356 105C341 143 337 181 333 203C326 256 321 274 310 285C301 294 289 295 278 297C244 302 218 316 198 348C178 379 181 412 199 443C215 470 240 492 266 505C278 511 282 512 273 506C263 499 255 490 249 479C244 470 242 461 242 451C241 423 255 401 285 388C296 383 307 380 333 375C346 373 359 370 364 368C389 360 403 349 412 330C416 321 418 316 424 281C428 261 433 246 439 232C457 195 491 164 536 145C589 122 640 126 668 154C676 161 682 170 686 181C691 193 693 205 693 217C693 233 692 237 688 255C687 262 686 269 686 271C686 274 687 271 690 261C701 225 702 198 696 169C688 127 662 81 630 50C606 25 575 8 541 2C530 0 500 0 490 1Z</Geometry>
+                        </Canvas.Resources>
+                        <Canvas x:Name="StaticRotor" Opacity="1">
+                            <Canvas.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform ScaleX="1.073375" ScaleY="1.073375"/>
+                                    <TranslateTransform X="8.5583" Y="76.1236"/>
+                                </TransformGroup>
+                            </Canvas.RenderTransform>
+                            <Path x:Name="BallPetal1"
+                                  Fill="#676772"
+                                  Data="{StaticResource StaticBallPetal1}"
+                                  RenderTransformOrigin="0,0">
+                                <Path.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="Petal1Scale" ScaleX="1" ScaleY="1" CenterX="440.05" CenterY="255.65"/>
+                                        <SkewTransform x:Name="Petal1Skew" AngleX="0" CenterX="440.05" CenterY="255.65"/>
+                                        <RotateTransform x:Name="Petal1Rotation" Angle="0" CenterX="440.05" CenterY="255.65"/>
+                                        <TranslateTransform x:Name="Petal1Translate" X="0" Y="0"/>
+                                    </TransformGroup>
+                                </Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="BallPetal2"
+                                  Fill="#676772"
+                                  Data="{StaticResource StaticBallPetal2}"
+                                  RenderTransformOrigin="0,0">
+                                <Path.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="Petal2Scale" ScaleX="1" ScaleY="1" CenterX="649.616" CenterY="444.909"/>
+                                        <SkewTransform x:Name="Petal2Skew" AngleX="0" CenterX="649.616" CenterY="444.909"/>
+                                        <RotateTransform x:Name="Petal2Rotation" Angle="0" CenterX="649.616" CenterY="444.909"/>
+                                        <TranslateTransform x:Name="Petal2Translate" X="0" Y="0"/>
+                                    </TransformGroup>
+                                </Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="BallPetal3"
+                                  Fill="#676772"
+                                  Data="{StaticResource StaticBallPetal3}"
+                                  RenderTransformOrigin="0,0">
+                                <Path.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="Petal3Scale" ScaleX="1" ScaleY="1" CenterX="364.344" CenterY="480.157"/>
+                                        <SkewTransform x:Name="Petal3Skew" AngleX="0" CenterX="364.344" CenterY="480.157"/>
+                                        <RotateTransform x:Name="Petal3Rotation" Angle="0" CenterX="364.344" CenterY="480.157"/>
+                                        <TranslateTransform x:Name="Petal3Translate" X="0" Y="0"/>
+                                    </TransformGroup>
+                                </Path.RenderTransform>
+                            </Path>
+                        </Canvas>
+                        <Canvas x:Name="SwirlRotor" Opacity="0">
+                            <Canvas.RenderTransform>
+                                <TransformGroup>
+                                    <RotateTransform x:Name="SwirlRotorRotation"
+                                                     Angle="0"
+                                                     CenterX="512"
+                                                     CenterY="512"/>
+                                </TransformGroup>
+                            </Canvas.RenderTransform>
+                            <Canvas x:Name="SwirlRotorShape">
+                                <Canvas.RenderTransform>
+                                    <MatrixTransform Matrix="1.073375,0,0,1.073375,8.0686,75.6343"/>
+                                </Canvas.RenderTransform>
+                                <Canvas>
+                                    <Path x:Name="SwirlPetal1" Fill="#5F6470" Data="{StaticResource IdleBallPetal}">
+                                        <Path.RenderTransform>
+                                            <TransformGroup>
+                                                <RotateTransform x:Name="SwirlPetal1Rotation" Angle="0" CenterX="441.93" CenterY="255.19"/>
+                                                <TranslateTransform x:Name="SwirlPetal1Translate" X="0" Y="0"/>
+                                            </TransformGroup>
+                                        </Path.RenderTransform>
+                                    </Path>
+                                </Canvas>
+                                <Canvas>
+                                    <Canvas.RenderTransform>
+                                        <RotateTransform x:Name="SwirlPetal2BaseRotation" Angle="120" CenterX="469.483" CenterY="406.536"/>
+                                    </Canvas.RenderTransform>
+                                    <Path x:Name="SwirlPetal2" Fill="#5F6470" Data="{StaticResource IdleBallPetal}">
+                                        <Path.RenderTransform>
+                                            <TransformGroup>
+                                                <RotateTransform x:Name="SwirlPetal2Rotation" Angle="0" CenterX="441.93" CenterY="255.19"/>
+                                                <TranslateTransform x:Name="SwirlPetal2Translate" X="0" Y="0"/>
+                                            </TransformGroup>
+                                        </Path.RenderTransform>
+                                    </Path>
+                                </Canvas>
+                                <Canvas>
+                                    <Canvas.RenderTransform>
+                                        <RotateTransform x:Name="SwirlPetal3BaseRotation" Angle="240" CenterX="469.483" CenterY="406.536"/>
+                                    </Canvas.RenderTransform>
+                                    <Path x:Name="SwirlPetal3" Fill="#5F6470" Data="{StaticResource IdleBallPetal}">
+                                        <Path.RenderTransform>
+                                            <TransformGroup>
+                                                <RotateTransform x:Name="SwirlPetal3Rotation" Angle="0" CenterX="441.93" CenterY="255.19"/>
+                                                <TranslateTransform x:Name="SwirlPetal3Translate" X="0" Y="0"/>
+                                            </TransformGroup>
+                                        </Path.RenderTransform>
+                                    </Path>
+                                </Canvas>
+                            </Canvas>
+                        </Canvas>
+                    </Canvas>
+                </Viewbox>
+            </Grid>
+        </Border>
+
+        <Popup x:Name="TranslationPopup"
+               Placement="Right"
+               PlacementTarget="{Binding ElementName=BallShape}"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="True">
+            <Border x:Name="PopupRoot"
+                    Background="White"
+                    BorderBrush="#FFD8D9DE"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    MaxWidth="360"
+                    MaxHeight="260"
+                    MouseEnter="HoverArea_MouseEnter"
+                    MouseLeave="HoverArea_MouseLeave">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.18"/>
+                </Border.Effect>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="12,10,12,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource Ball.Popup.Title}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF242428"/>
+                        <TextBlock x:Name="PopupMetaText"
+                                   Grid.Column="1"
+                                   FontSize="11"
+                                   Foreground="#FF71717A"/>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  MaxHeight="150"
+                                  Margin="12,0,12,10">
+                        <TextBlock x:Name="PopupResultText"
+                                   TextWrapping="Wrap"
+                                   FontSize="13"
+                                   LineHeight="19"
+                                   Foreground="#FF242428" />
+                    </ScrollViewer>
+
+                    <Border Grid.Row="2"
+                            Background="#FFF2F3F5"
+                            BorderBrush="#FFE6E7EA"
+                            BorderThickness="0,1,0,0"
+                            Padding="8">
+                        <WrapPanel Orientation="Horizontal"
+                                   HorizontalAlignment="Right">
+                            <Button x:Name="ComparisonButton"
+                                    Content="{DynamicResource Ball.Popup.Compare}"
+                                    Visibility="Collapsed"
+                                    MinWidth="96"
+                                    Style="{StaticResource PrimaryPopupButton}"
+                                    Click="ComparisonButton_Click" />
+                            <Button x:Name="OpenInGuiButton"
+                                    Content="{DynamicResource Ball.Popup.OpenMainPanel}"
+                                    Visibility="Collapsed"
+                                    MinWidth="112"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource PopupButton}"
+                                    Click="OpenInGuiButton_Click" />
+                        </WrapPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Popup>
+    </Grid>
+</Window>
