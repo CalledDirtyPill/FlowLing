@@ -153,6 +153,31 @@ public class OpenAIEngine : ITranslateEngine
             };
         }
 
+        if (IsDeepSeek(config))
+        {
+            if (config.UseStructuredOutput)
+            {
+                return new
+                {
+                    model = config.Model,
+                    temperature = 0,
+                    max_tokens = maxTokens,
+                    response_format = new { type = "json_object" },
+                    thinking = new { type = "disabled" },
+                    messages
+                };
+            }
+
+            return new
+            {
+                model = config.Model,
+                temperature = 0,
+                max_tokens = maxTokens,
+                thinking = new { type = "disabled" },
+                messages
+            };
+        }
+
         if (config.UseStructuredOutput)
         {
             return new
@@ -172,6 +197,15 @@ public class OpenAIEngine : ITranslateEngine
             max_tokens = maxTokens,
             messages
         };
+    }
+
+    private static bool IsDeepSeek(EngineConfig config)
+    {
+        if (string.Equals(config.Id, "deepseek", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var endpoint) &&
+            string.Equals(endpoint.Host, "api.deepseek.com", StringComparison.OrdinalIgnoreCase);
     }
 
     public void Dispose()

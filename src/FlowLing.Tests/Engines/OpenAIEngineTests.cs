@@ -59,6 +59,23 @@ public class OpenAIEngineTests
     }
 
     [Fact]
+    public void CreateRequestBody_DeepSeek_DisablesThinking()
+    {
+        var config = new EngineConfig
+        {
+            Id = "deepseek",
+            Endpoint = "https://api.deepseek.com/v1",
+            Model = "deepseek-v4-flash",
+            UseStructuredOutput = true
+        };
+
+        var json = JsonSerializer.Serialize(
+            OpenAIEngine.CreateRequestBody(config, "prompt", "hello"));
+
+        Assert.Contains("\"thinking\":{\"type\":\"disabled\"}", json);
+    }
+
+    [Fact]
     public void ParseResponse_ReadsUsageCachedTokensAndFinishReason()
     {
         using var document = JsonDocument.Parse("""
