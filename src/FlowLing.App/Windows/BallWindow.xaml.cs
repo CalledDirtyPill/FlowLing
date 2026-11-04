@@ -56,6 +56,8 @@ public partial class BallWindow : Window
     private static readonly KeySpline SoftSpring = new(0.2, 1.25, 0.32, 1);
     private static readonly KeySpline SmoothInOut = new(0.65, 0, 0.35, 1);
     private static readonly KeySpline RollerCoaster = new(0.76, 0.08, 0.12, 1);
+    // Like EaseOut but with a finite starting slope, so a late first frame cannot pop the hover scale.
+    private static readonly KeySpline GentleOut = new(0.3, 0.3, 0.2, 1);
 
     public event EventHandler<HoverTranslationRequestEventArgs>? TranslationRequested;
     public event EventHandler<TranslationPanelContent>? OpenInGuiRequested;
@@ -91,7 +93,7 @@ public partial class BallWindow : Window
             _hideTimer.Stop();
             if (!_isContextMenuOpen && !BallRoot.IsMouseOver && !PopupRoot.IsMouseOver)
             {
-                TranslationPopup.IsOpen = false;
+                HidePanel();
                 RestoreBallState();
             }
         };
@@ -125,10 +127,62 @@ public partial class BallWindow : Window
         var exStyle = (int)GetWindowLong(hwnd, GWL_EXSTYLE);
         exStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         SetWindowLong(hwnd, GWL_EXSTYLE, exStyle);
+
+        // Pay the popup window creation cost (60ms+ on first open) once, off the animation path.
+        LocationChanged += (_, _) => RepositionPanel();
+        _ = Dispatcher.BeginInvoke(EnsurePanelHost, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
-    public void SetCachedText(string text)
+    // ── 弹窗宿主 ─────────────────────────────────────────────
+    // The popup HWND is created once and kept open while the ball is visible; showing and hiding only
+    // animate opacity and hit-testing. Toggling Popup.IsOpen recreated the layered window every time and
+    // blocked the UI thread (~8ms, up to 18ms, 60ms+ the first time) exactly when a translation started,
+    // which stalled the ball animation. Transparent pixels of a layered window are click-through.
+
+    private bool _isPanelVisible;
+
+    private void EnsurePanelHost()
     {
+        if (IsVisible && !TranslationPopup.IsOpen)
+            TranslationPopup.IsOpen = true;
+    }
+
+    private void ShowPanel()
+    {
+        _isPanelVisible = true;
+        EnsurePanelHost();
+        RepositionPanel();
+        PopupRoot.IsHitTestVisible = true;
+        PopupRoot.BeginAnimation(OpacityProperty,
+            DoubleAnim(PopupRoot.Opacity, 1, TimeSpan.FromMilliseconds(120), EaseOut));
+    }
+
+    private void HidePanel()
+    {
+        _isPanelVisible = false;
+        PopupRoot.IsHitTestVisible = false;
+        PopupRoot.BeginAnimation(OpacityProperty,
+            DoubleAnim(PopupRoot.Opacity, 0, TimeSpan.FromMilliseconds(100), EaseIn));
+    }
+
+    /// <summary>Popup placement is only computed on open; nudge it so the panel follows the ball.</summary>
+    private void RepositionPanel()
+    {
+        if (!TranslationPopup.IsOpen)
+            return;
+
+        var offset = TranslationPopup.HorizontalOffset;
+        TranslationPopup.HorizontalOffset = offset + 0.01;
+        TranslationPopup.HorizontalOffset = offset;
+    }
+
+    /// <param name="transient">
+    /// True for clipboard-captured text: polling cannot re-verify it, so it only lives while the popup is
+    /// shown and is dropped by <see cref="RestoreBallState"/> once the popup closes.
+    /// </param>
+    public void SetCachedText(string text, bool transient = false)
+    {
+        _cachedTextIsTransient = transient;
         if (text == _cachedOriginalText)
             return;
 
@@ -145,17 +199,17 @@ public partial class BallWindow : Window
 
     public void ShowUncertain()
     {
-        if (string.IsNullOrWhiteSpace(_cachedOriginalText) && !TranslationPopup.IsOpen)
+        if (string.IsNullOrWhiteSpace(_cachedOriginalText) && !_isPanelVisible)
             SetBallState(BallVisualState.TextUncertain);
     }
 
     public void ShowIdle()
     {
-        if (string.IsNullOrWhiteSpace(_cachedOriginalText) && !TranslationPopup.IsOpen)
+        if (string.IsNullOrWhiteSpace(_cachedOriginalText) && !_isPanelVisible)
             SetBallState(BallVisualState.Idle);
     }
 
-    public bool IsPopupOpen => TranslationPopup.IsOpen;
+    public bool IsPopupOpen => _isPanelVisible;
 
     public void ClearSelection()
     {
@@ -163,7 +217,7 @@ public partial class BallWindow : Window
         _hasTranslationResult = false;
         _translationPanelContent = null;
         _toastTimer.Stop();
-        TranslationPopup.IsOpen = false;
+        HidePanel();
         UpdateOutsideClickMonitor();
         SetBallState(BallVisualState.Idle);
     }
@@ -178,7 +232,7 @@ public partial class BallWindow : Window
         PopupResultText.Text = presentation.PopupText;
         ComparisonButton.Visibility = Visibility.Visible;
         OpenInGuiButton.Visibility = Visibility.Visible;
-        TranslationPopup.IsOpen = true;
+        ShowPanel();
         UpdateOutsideClickMonitor();
     }
 
@@ -202,7 +256,7 @@ public partial class BallWindow : Window
         PopupResultText.Text = message;
         ComparisonButton.Visibility = Visibility.Collapsed;
         OpenInGuiButton.Visibility = Visibility.Collapsed;
-        TranslationPopup.IsOpen = true;
+        ShowPanel();
         UpdateOutsideClickMonitor();
     }
 
@@ -214,7 +268,7 @@ public partial class BallWindow : Window
         PopupResultText.Text = message;
         ComparisonButton.Visibility = Visibility.Collapsed;
         OpenInGuiButton.Visibility = Visibility.Collapsed;
-        TranslationPopup.IsOpen = true;
+        ShowPanel();
         _toastTimer.Stop();
         _toastTimer.Start();
         UpdateOutsideClickMonitor();
@@ -226,7 +280,7 @@ public partial class BallWindow : Window
         _contextMenuReturnState = _currentVisualState;
         _hideTimer.Stop();
         _toastTimer.Stop();
-        TranslationPopup.IsOpen = false;
+        HidePanel();
         if (!IsSwirlContext(_currentVisualState))
             SetBallState(BallVisualState.TextSelected);
         ApplyHoverOverlay();
@@ -368,7 +422,7 @@ public partial class BallWindow : Window
     public void HidePopup()
     {
         _toastTimer.Stop();
-        TranslationPopup.IsOpen = false;
+        HidePanel();
         UpdateOutsideClickMonitor();
         RestoreBallState();
     }
@@ -377,7 +431,14 @@ public partial class BallWindow : Window
     {
         Visibility = isActive ? Visibility.Visible : Visibility.Collapsed;
         if (!isActive)
+        {
             HidePopup();
+            TranslationPopup.IsOpen = false;
+        }
+        else
+        {
+            _ = Dispatcher.BeginInvoke(EnsurePanelHost, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
         SetBallState(isActive && !string.IsNullOrWhiteSpace(_cachedOriginalText) ? BallVisualState.TextSelected : BallVisualState.Idle);
     }
 
@@ -412,12 +473,14 @@ public partial class BallWindow : Window
         StopAnimations();
         if (exitSwirlToIdle)
         {
-            StartSwirlToIdleAnimation();
+            StartSwirlToIdleAnimation(swirlSpinning: previousState == BallVisualState.LongProcessing);
             return;
         }
 
         if (!preserveSwirl)
-            ResetBallTransforms();
+            TransitionToNeutral(previousState);
+        else
+            SettleOuterIconLayer();
         ApplyBallState(state);
         if (state == BallVisualState.LongProcessing || BallRoot.IsMouseOver || PopupRoot.IsMouseOver)
             ApplyHoverOverlay();
@@ -430,8 +493,16 @@ public partial class BallWindow : Window
             or BallVisualState.PreviewReady;
     }
 
+    private bool _cachedTextIsTransient;
+
     private void RestoreBallState()
     {
+        if (_cachedTextIsTransient && !_isPanelVisible)
+        {
+            _cachedOriginalText = "";
+            _cachedTextIsTransient = false;
+        }
+
         SetBallState(string.IsNullOrWhiteSpace(_cachedOriginalText) ? BallVisualState.Idle : BallVisualState.TextSelected);
     }
 
@@ -440,7 +511,9 @@ public partial class BallWindow : Window
         switch (state)
         {
             case BallVisualState.Idle:
-                SetPetalColor(IdleColor);
+                AnimatePetalColor(CurrentStaticColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
+                AnimateSwirlColor(CurrentSwirlColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
+                AnimateRotorOpacity(1, 0, NeutralDuration);
                 break;
             case BallVisualState.TextSelected:
                 StartTextSelectedAnimation(weakened: false);
@@ -449,7 +522,7 @@ public partial class BallWindow : Window
                 StartTextSelectedAnimation(weakened: true);
                 break;
             case BallVisualState.LongProcessing:
-                SetPetalColor(LongProcessingColor);
+                AnimatePetalColor(CurrentStaticColor(), LongProcessingColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
                 StartLongProcessingAnimation();
                 break;
             case BallVisualState.PreviewReady:
@@ -477,6 +550,116 @@ public partial class BallWindow : Window
         ResetSwirlTransforms();
     }
 
+    private static readonly TimeSpan NeutralDuration = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    /// The outer icon layer (rotation + opacity) is owned by the uncertain state. Swirl-to-swirl changes
+    /// call StopAnimations, which would freeze an unfinished settle of this layer mid-way and leave it to be
+    /// snapped later, so those paths keep settling it from where it is.
+    /// </summary>
+    private void SettleOuterIconLayer()
+    {
+        SettleRotation(BallIconRotation, forward: false, inMotion: true);
+        AnimateDoubleTo(BallIcon, OpacityProperty, 1, NeutralDuration, SmoothInOut);
+    }
+
+    /// <summary>
+    /// Moves every transform from wherever the previous state left it back to the neutral pose.
+    /// Unlike <see cref="ResetBallTransforms"/> this starts from the current on-screen values, so a state
+    /// change never produces a single-frame jump. The next state's animations override what they own.
+    /// </summary>
+    private void TransitionToNeutral(BallVisualState previousState)
+    {
+        var d = NeutralDuration;
+        AnimateDoubleTo(BallIcon, OpacityProperty, 1, d, SmoothInOut);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, 1, d, EaseOut);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, 1, d, EaseOut);
+        SettleRotation(BallIconRotation, forward: false, inMotion: previousState == BallVisualState.TextUncertain);
+        SettleRotation(SwirlRotorRotation, forward: true, inMotion: previousState == BallVisualState.LongProcessing);
+
+        foreach (var (scale, skew, rotation, translate) in new[]
+        {
+            (Petal1Scale, Petal1Skew, Petal1Rotation, Petal1Translate),
+            (Petal2Scale, Petal2Skew, Petal2Rotation, Petal2Translate),
+            (Petal3Scale, Petal3Skew, Petal3Rotation, Petal3Translate)
+        })
+        {
+            AnimateDoubleTo(scale, ScaleTransform.ScaleXProperty, 1, d, SmoothInOut);
+            AnimateDoubleTo(scale, ScaleTransform.ScaleYProperty, 1, d, SmoothInOut);
+            AnimateDoubleTo(skew, SkewTransform.AngleXProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(rotation, RotateTransform.AngleProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(translate, TranslateTransform.XProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(translate, TranslateTransform.YProperty, 0, d, SmoothInOut);
+        }
+
+        foreach (var (rotation, translate) in new[]
+        {
+            (SwirlPetal1Rotation, SwirlPetal1Translate),
+            (SwirlPetal2Rotation, SwirlPetal2Translate),
+            (SwirlPetal3Rotation, SwirlPetal3Translate)
+        })
+        {
+            AnimateDoubleTo(rotation, RotateTransform.AngleProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(translate, TranslateTransform.XProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(translate, TranslateTransform.YProperty, 0, d, SmoothInOut);
+        }
+    }
+
+    /// <summary>Animates from the current value; if already there, pins the value and drops any running animation.</summary>
+    private void AnimateDoubleTo(DependencyObject target, DependencyProperty property, double to,
+        TimeSpan duration, KeySpline easing)
+    {
+        var current = (double)target.GetValue(property);
+        if (Math.Abs(current - to) < 0.0001)
+        {
+            ClearTrackedAnimation(target, property);
+            target.SetValue(property, to);
+            return;
+        }
+
+        TrackedBeginAnimation(target, property, DoubleAnim(current, to, duration, easing));
+    }
+
+    /// <summary>
+    /// Brings a spinning layer to rest on the nearest 120° multiple in its direction of travel.
+    /// The three-petal icon is 3-fold symmetric, so that pose looks identical to 0° and the spin
+    /// decelerates instead of snapping back or unwinding several turns.
+    /// </summary>
+    private void SettleRotation(RotateTransform rotation, bool forward, bool inMotion)
+    {
+        var current = rotation.Angle;
+        var target = NearestSymmetricAngle(current, forward);
+        if (Math.Abs(target - current) < 0.01)
+        {
+            ClearTrackedAnimation(rotation, RotateTransform.AngleProperty);
+            rotation.Angle = target;
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(Math.Clamp(Math.Abs(target - current) * 3, 140, 380));
+        // Continuing a spin keeps moving immediately (GentleOut, finite start slope); starting from rest must
+        // accelerate (SmoothInOut). A steep start (EaseOut) let one late frame show a large chunk at once;
+        // the machine does produce occasional 20-30ms frames.
+        TrackedBeginAnimation(rotation, RotateTransform.AngleProperty,
+            DoubleAnim(current, target, duration, inMotion ? GentleOut : SmoothInOut));
+    }
+
+    internal static double NearestSymmetricAngle(double angle, bool forward)
+    {
+        const double step = 120;
+        const double tolerance = 0.5;
+        var lower = Math.Floor(angle / step) * step;
+        if (Math.Abs(angle - lower) < tolerance)
+            return lower;
+        if (Math.Abs(lower + step - angle) < tolerance)
+            return lower + step;
+        return forward ? lower + step : lower;
+    }
+
+    private Color CurrentStaticColor() => (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
+
+    private Color CurrentSwirlColor() => (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? TextSelectedColor;
+
     private static void ResetPetalTransforms(ScaleTransform scale, SkewTransform skew,
         RotateTransform rotation, TranslateTransform translate, double baseAngle)
     {
@@ -490,22 +673,17 @@ public partial class BallWindow : Window
 
     // ── 动画生命周期 ─────────────────────────────────────────
 
-    private void StartSwirlToIdleAnimation()
+    private void StartSwirlToIdleAnimation(bool swirlSpinning)
     {
         var dur = TimeSpan.FromMilliseconds(220);
-        var currentColor = (SwirlPetal1.Fill as SolidColorBrush)?.Color
-            ?? (BallPetal1.Fill as SolidColorBrush)?.Color
-            ?? TextSelectedColor;
 
-        StaticRotor.Opacity = 0;
-        SwirlRotor.Opacity = Math.Max(SwirlRotor.Opacity, 1);
-        BallIcon.Opacity = 1;
-        SetStaticPetalColor(IdleColor);
-
-        AnimateSwirlColor(currentColor, IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
+        // Everything starts from the current on-screen values: this exit can interrupt a fade-in
+        // that is still running, and snapping rotor opacity/colour here was a visible jump.
+        SettleOuterIconLayer();
+        AnimatePetalColor(CurrentStaticColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
+        AnimateSwirlColor(CurrentSwirlColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
         AnimateSwirlPetalsTo(0, 0, 0, dur, SmoothInOut);
-        TrackedBeginAnimation(SwirlRotorRotation, RotateTransform.AngleProperty,
-            DoubleAnim(SwirlRotorRotation.Angle, 0, dur, SmoothInOut));
+        SettleRotation(SwirlRotorRotation, forward: true, inMotion: swirlSpinning);
         TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty,
             DoubleAnim(BallIconScale.ScaleX, 1, TimeSpan.FromMilliseconds(180), EaseOut));
         TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty,
@@ -539,7 +717,7 @@ public partial class BallWindow : Window
 
     private void UpdateOutsideClickMonitor()
     {
-        if (TranslationPopup.IsOpen || _isContextMenuOpen)
+        if (_isPanelVisible || _isContextMenuOpen)
         {
             _outsideClickArmed = false;
             _outsideClickTimer.Start();
@@ -571,9 +749,9 @@ public partial class BallWindow : Window
         ContextMenu = null;
         _isContextMenuOpen = false;
 
-        if (TranslationPopup.IsOpen)
+        if (_isPanelVisible)
         {
-            TranslationPopup.IsOpen = false;
+            HidePanel();
             RestoreBallState();
         }
         else
@@ -837,9 +1015,9 @@ public partial class BallWindow : Window
         }
 
         AnimateRotorOpacity(1, 0, TimeSpan.FromMilliseconds(160));
-        if (weakened)
-            BallIcon.Opacity = 0.88;
-        var uncertainSpin = DoubleAnim(0, -360, TimeSpan.FromSeconds(3.8), RollerCoaster);
+        AnimateDoubleTo(BallIcon, OpacityProperty, 0.88, NeutralDuration, SmoothInOut);
+        var spinStart = BallIconRotation.Angle;
+        var uncertainSpin = DoubleAnim(spinStart, spinStart - 360, TimeSpan.FromSeconds(3.8), RollerCoaster);
         uncertainSpin.RepeatBehavior = RepeatBehavior.Forever;
         TrackedBeginAnimation(BallIconRotation, RotateTransform.AngleProperty, uncertainSpin);
     }
@@ -861,7 +1039,7 @@ public partial class BallWindow : Window
 
     private void StartLongProcessingAnimation()
     {
-        SetSwirlColor(LongProcessingColor);
+        AnimateSwirlColor(CurrentSwirlColor(), LongProcessingColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
         AnimateRotorOpacity(0, 1, TimeSpan.FromMilliseconds(180));
         AnimateSwirlPetalsTo(-8.96, -49.19, 80, TimeSpan.FromMilliseconds(220), SmoothInOut);
         ApplyHoverOverlay();
@@ -932,8 +1110,8 @@ public partial class BallWindow : Window
             return;
 
         var c = (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(BallIconScale.ScaleX, 1.08, TimeSpan.FromMilliseconds(160), EaseOut));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(BallIconScale.ScaleY, 1.08, TimeSpan.FromMilliseconds(160), EaseOut));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(BallIconScale.ScaleX, 1.08, TimeSpan.FromMilliseconds(160), GentleOut));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(BallIconScale.ScaleY, 1.08, TimeSpan.FromMilliseconds(160), GentleOut));
         if (_currentVisualState == BallVisualState.Idle && c != HoverColor && c != PressedColor)
             AnimatePetalColor(c, HoverColor, TimeSpan.FromMilliseconds(140), EaseOut);
     }
@@ -944,8 +1122,8 @@ public partial class BallWindow : Window
             return;
 
         var c = (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(BallIconScale.ScaleX, 1, TimeSpan.FromMilliseconds(140), EaseOut));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(BallIconScale.ScaleY, 1, TimeSpan.FromMilliseconds(140), EaseOut));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(BallIconScale.ScaleX, 1, TimeSpan.FromMilliseconds(140), GentleOut));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(BallIconScale.ScaleY, 1, TimeSpan.FromMilliseconds(140), GentleOut));
         if (_currentVisualState == BallVisualState.Idle && c == HoverColor)
             AnimatePetalColor(c, IdleColor, TimeSpan.FromMilliseconds(140), EaseOut);
     }
@@ -1077,13 +1255,13 @@ public partial class BallWindow : Window
         AnimateRotorOpacity(1, 0, TimeSpan.FromMilliseconds(120));
 
         // 第二瓣轻微错位，缩放 0.88
-        TrackedBeginAnimation(Petal2Rotation, RotateTransform.AngleProperty, DoubleAnim(0, -4, dur, SmoothInOut));
-        TrackedBeginAnimation(Petal2Scale, ScaleTransform.ScaleXProperty, DoubleAnim(1, 0.88, dur, SmoothInOut));
-        TrackedBeginAnimation(Petal2Scale, ScaleTransform.ScaleYProperty, DoubleAnim(1, 0.88, dur, SmoothInOut));
+        TrackedBeginAnimation(Petal2Rotation, RotateTransform.AngleProperty, DoubleAnim(Petal2Rotation.Angle, -4, dur, SmoothInOut));
+        TrackedBeginAnimation(Petal2Scale, ScaleTransform.ScaleXProperty, DoubleAnim(Petal2Scale.ScaleX, 0.88, dur, SmoothInOut));
+        TrackedBeginAnimation(Petal2Scale, ScaleTransform.ScaleYProperty, DoubleAnim(Petal2Scale.ScaleY, 0.88, dur, SmoothInOut));
 
         // 第三瓣 0.05s 轻微跟随
         var delay = TimeSpan.FromMilliseconds(50);
-        var anim3 = DoubleAnim(0, 2, dur - delay, SmoothInOut);
+        var anim3 = DoubleAnim(Petal3Rotation.Angle, 2, dur - delay, SmoothInOut);
         anim3.BeginTime = delay;
         TrackedBeginAnimation(Petal3Rotation, RotateTransform.AngleProperty, anim3);
     }
@@ -1239,14 +1417,14 @@ public partial class BallWindow : Window
     {
         if (_translationPanelContent is not null)
             OpenInGuiRequested?.Invoke(this, _translationPanelContent);
-        TranslationPopup.IsOpen = false;
+        HidePopup();
     }
 
     private void ComparisonButton_Click(object sender, RoutedEventArgs e)
     {
         ErrorLogger.Trace("BallWindow.ComparisonButton_Click");
         _toastTimer.Stop();
-        TranslationPopup.IsOpen = false;
+        HidePopup();
         ComparisonRequested?.Invoke(this, EventArgs.Empty);
     }
 

@@ -118,6 +118,7 @@ public class TextCaptureService
             return TextCaptureResult.Empty;
 
         // UIA path (already async via worker IPC)
+        var uiaReportedNoSelection = false;
         try
         {
             var response = await CaptureViaUiaWorkerAsync(
@@ -126,13 +127,18 @@ public class TextCaptureService
             ).ConfigureAwait(false);
             if (response.Success && !string.IsNullOrWhiteSpace(response.Text))
                 return new TextCaptureResult(response.Text, TextCaptureSource.UiAutomation);
+            uiaReportedNoSelection = response.SelectionState == UiaSelectionState.AuthoritativeEmpty;
         }
         catch
         {
         }
 
+        var empty = uiaReportedNoSelection
+            ? TextCaptureResult.Empty with { UiaReportedNoSelection = true }
+            : TextCaptureResult.Empty;
+
         if (!allowClipboardFallback)
-            return TextCaptureResult.Empty;
+            return empty;
 
         // Clipboard fallback via STA thread
         if (_clipboardFallbackEnabled)
@@ -143,14 +149,17 @@ public class TextCaptureService
                     () => GetSelectedTextViaClipboard(_clipboardTimeoutMs)
                 ).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(clipboardText))
-                    return new TextCaptureResult(clipboardText, TextCaptureSource.Clipboard);
+                    return new TextCaptureResult(clipboardText, TextCaptureSource.Clipboard)
+                    {
+                        UiaReportedNoSelection = uiaReportedNoSelection
+                    };
             }
             catch (ObjectDisposedException)
             {
             }
         }
 
-        return TextCaptureResult.Empty;
+        return empty;
     }
 
     public async Task WarmUpUiaWorkersAsync(int timeoutMs = 1000)

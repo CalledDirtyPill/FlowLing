@@ -19,8 +19,14 @@ public sealed class ClipboardPreferenceLearner
     private const int PromotionCaptureFailures = 2;
     private const int PromotionClipboardSuccesses = 2;
     private const int PromotionMaxUiAutomationSuccesses = 1;
-    private const int DemotionUiAutomationSuccesses = 3;
 
+    // A preferred process skips UIA, so it can only recover if we occasionally try UIA again.
+    // Probe on the first active capture of each session, then every Nth. One UIA success with text is
+    // strong evidence that UIA works there, so it demotes immediately.
+    public const int UiAutomationReprobeInterval = 4;
+    private const int DemotionUiAutomationSuccesses = 1;
+
+    private readonly Dictionary<string, int> _preferredCaptureCounts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ProcessProfile> _profiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _preferredProcesses = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _preferredInsertionOrder = new();
@@ -67,9 +73,11 @@ public sealed class ClipboardPreferenceLearner
 
         if (_preferredProcesses.Contains(normalized))
         {
-            if (CountRecent(profile, TextCaptureSource.UiAutomation, RecentRecoveryWindow) >= DemotionUiAutomationSuccesses)
+            if (source == TextCaptureSource.UiAutomation &&
+                CountRecent(profile, TextCaptureSource.UiAutomation, RecentRecoveryWindow) >= DemotionUiAutomationSuccesses)
             {
                 _preferredProcesses.Remove(normalized);
+                _preferredCaptureCounts.Remove(normalized);
                 CompactPreferredInsertionOrder();
                 return ClipboardPreferenceDecision.Demoted;
             }
@@ -102,6 +110,21 @@ public sealed class ClipboardPreferenceLearner
         return !string.IsNullOrEmpty(normalized) && _preferredProcesses.Contains(normalized);
     }
 
+    /// <summary>
+    /// Called once per user-initiated capture in a preferred process. Returns true when this capture
+    /// should try UIA first (the normal path) instead of going straight to the clipboard.
+    /// </summary>
+    public bool ShouldReprobeUiAutomation(string processName)
+    {
+        var normalized = NormalizeProcessName(processName);
+        if (string.IsNullOrEmpty(normalized) || !_preferredProcesses.Contains(normalized))
+            return false;
+
+        _preferredCaptureCounts.TryGetValue(normalized, out var count);
+        _preferredCaptureCounts[normalized] = count + 1;
+        return count % UiAutomationReprobeInterval == 0;
+    }
+
     public IReadOnlyList<string> GetPreferredProcessesForPersistence()
     {
         return _preferredProcesses
@@ -113,6 +136,7 @@ public sealed class ClipboardPreferenceLearner
     public void Clear()
     {
         _profiles.Clear();
+        _preferredCaptureCounts.Clear();
         _preferredProcesses.Clear();
         _preferredInsertionOrder.Clear();
     }

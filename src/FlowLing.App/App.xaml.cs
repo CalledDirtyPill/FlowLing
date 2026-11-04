@@ -565,7 +565,11 @@ public partial class App
     {
         var foregroundProcessName = GetForegroundProcessNameCached();
 
-        if (allowClipboardFallback && IsForegroundClipboardPreferred())
+        // Preferred processes go straight to the clipboard, except for periodic UIA re-probes; without
+        // them a process that was learned once (e.g. after a slow UIA response) could never recover.
+        if (allowClipboardFallback &&
+            IsForegroundClipboardPreferred() &&
+            !_clipboardPreferenceLearner.ShouldReprobeUiAutomation(foregroundProcessName))
         {
             var clipboardText = await _textCaptureService.GetSelectedTextClipboardOnlyAsync();
             if (!string.IsNullOrWhiteSpace(clipboardText))
@@ -581,9 +585,12 @@ public partial class App
             allowClipboardFallback: allowClipboardFallback,
             useDeepSearch: true);
 
+        // When UIA authoritatively saw no selection but the clipboard still produced text (e.g. editors
+        // that copy the whole line on Ctrl+C), the clipboard text is not evidence that UIA is broken.
         if (allowClipboardFallback &&
             allowPreferenceLearning &&
-            capture.Source != TextCaptureSource.None)
+            capture.Source != TextCaptureSource.None &&
+            !(capture.Source == TextCaptureSource.Clipboard && capture.UiaReportedNoSelection))
         {
             RecordCaptureForPreference(foregroundProcessName, capture.Source);
         }
@@ -605,8 +612,10 @@ public partial class App
 
         _lastSelectedText = text;
         _lastSelectionRequiresClipboardFallback = requiresClipboardFallback;
-        if (!requiresClipboardFallback)
-            _ballWindow.SetCachedText(text);
+        // Clipboard-captured text must reach the ball too; otherwise the Translating hint maps to Idle
+        // and the ball snaps out of the uncertain spin instead of entering LongProcessing. Such text cannot
+        // be re-verified by polling, so the ball drops it as soon as its popup closes.
+        _ballWindow.SetCachedText(text, transient: requiresClipboardFallback);
     }
 
     private void ClearCurrentSelection()

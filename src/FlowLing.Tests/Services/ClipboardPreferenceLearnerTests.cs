@@ -68,17 +68,43 @@ public class ClipboardPreferenceLearnerTests
     }
 
     [Fact]
-    public void Demotes_preferred_process_after_recent_uia_recovery()
+    public void Demotes_preferred_process_on_first_uia_recovery()
     {
         var learner = new ClipboardPreferenceLearner(new[] { "chrome.exe" });
 
-        learner.RecordCapture("chrome", TextCaptureSource.UiAutomation, userInitiated: true);
-        learner.RecordCapture("chrome", TextCaptureSource.None, userInitiated: true);
-        learner.RecordCapture("chrome", TextCaptureSource.UiAutomation, userInitiated: true);
+        learner.RecordCapture("chrome", TextCaptureSource.Clipboard, userInitiated: true);
         var decision = learner.RecordCapture("chrome", TextCaptureSource.UiAutomation, userInitiated: true);
 
         Assert.Equal(ClipboardPreferenceDecision.Demoted, decision);
         Assert.False(learner.IsPreferred("chrome.exe"));
+    }
+
+    [Fact]
+    public void Clipboard_captures_keep_preferred_process_listed()
+    {
+        var learner = new ClipboardPreferenceLearner(new[] { "FoxitPhantom.exe" });
+
+        for (var i = 0; i < 6; i++)
+            Assert.Equal(
+                ClipboardPreferenceDecision.NoChange,
+                learner.RecordCapture("FoxitPhantom", TextCaptureSource.Clipboard, userInitiated: true));
+
+        Assert.True(learner.IsPreferred("FoxitPhantom.exe"));
+    }
+
+    [Fact]
+    public void Preferred_processes_reprobe_uia_on_first_capture_and_then_periodically()
+    {
+        var learner = new ClipboardPreferenceLearner(new[] { "Notepad.exe" });
+
+        var probes = Enumerable.Range(0, ClipboardPreferenceLearner.UiAutomationReprobeInterval * 2)
+            .Select(_ => learner.ShouldReprobeUiAutomation("Notepad"))
+            .ToList();
+
+        Assert.True(probes[0]);
+        Assert.True(probes[ClipboardPreferenceLearner.UiAutomationReprobeInterval]);
+        Assert.Equal(2, probes.Count(probe => probe));
+        Assert.False(learner.ShouldReprobeUiAutomation("chrome"));
     }
 
     [Fact]

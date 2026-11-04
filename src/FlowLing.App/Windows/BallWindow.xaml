@@ -219,9 +219,12 @@
                Placement="Right"
                PlacementTarget="{Binding ElementName=BallShape}"
                AllowsTransparency="True"
-               PopupAnimation="Fade"
+               PopupAnimation="None"
                StaysOpen="True">
+            <!-- Kept open while the ball is visible; BallWindow fades Opacity and toggles IsHitTestVisible. -->
             <Border x:Name="PopupRoot"
+                    Opacity="0"
+                    IsHitTestVisible="False"
                     Background="White"
                     BorderBrush="#FFD8D9DE"
                     BorderThickness="1"
