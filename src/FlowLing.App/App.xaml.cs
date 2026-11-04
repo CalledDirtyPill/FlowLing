@@ -284,10 +284,7 @@ public partial class App
     {
         foreach (var engConfig in config.Engines)
         {
-            ITranslateEngine engine = engConfig.IsLocal
-                ? new OllamaEngine(engConfig)
-                : new OpenAIEngine(engConfig);
-            _translateService.RegisterEngine(engine);
+            _translateService.RegisterEngine(EngineFactory.Create(engConfig));
         }
     }
 

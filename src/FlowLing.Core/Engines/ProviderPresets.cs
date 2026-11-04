@@ -1,0 +1,89 @@
+using FlowLing.Core.Models;
+
+namespace FlowLing.Core.Engines;
+
+/// <summary>
+/// A data-only description of an OpenAI-compatible (or Ollama) provider.
+/// Vendor differences live here instead of in engine code branches.
+/// </summary>
+public sealed record ProviderPreset(
+    string Id,
+    string DisplayName,
+    string Endpoint,
+    string DefaultModel,
+    bool IsLocal = false,
+    bool RequiresApiKey = true,
+    string? ExtraBody = null,
+    int? MinOutputTokens = null,
+    string[]? HostSuffixes = null);
+
+public static class ProviderPresets
+{
+    public const string CustomId = "custom";
+
+    private const string DisableThinking = """{"thinking":{"type":"disabled"}}""";
+
+    public static IReadOnlyList<ProviderPreset> All { get; } = new[]
+    {
+        new ProviderPreset("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini",
+            HostSuffixes: new[] { "api.openai.com" }),
+        new ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat",
+            ExtraBody: DisableThinking,
+            HostSuffixes: new[] { "api.deepseek.com" }),
+        new ProviderPreset("zhipu", "Zhipu GLM", "https://open.bigmodel.cn/api/paas/v4", "",
+            ExtraBody: DisableThinking,
+            MinOutputTokens: 1024,
+            HostSuffixes: new[] { "bigmodel.cn" }),
+        new ProviderPreset("qwen", "Qwen (DashScope)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "",
+            ExtraBody: """{"enable_thinking":false}""",
+            HostSuffixes: new[] { "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com" }),
+        new ProviderPreset("moonshot", "Moonshot Kimi", "https://api.moonshot.cn/v1", "",
+            HostSuffixes: new[] { "api.moonshot.cn", "api.moonshot.ai" }),
+        new ProviderPreset("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "",
+            HostSuffixes: new[] { "generativelanguage.googleapis.com" }),
+        new ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "",
+            HostSuffixes: new[] { "openrouter.ai" }),
+        new ProviderPreset("siliconflow", "SiliconFlow", "https://api.siliconflow.cn/v1", "",
+            ExtraBody: """{"enable_thinking":false}""",
+            HostSuffixes: new[] { "api.siliconflow.cn", "api.siliconflow.com" }),
+        new ProviderPreset("ollama", "Ollama", "http://localhost:11434", "qwen2.5:7b",
+            IsLocal: true, RequiresApiKey: false),
+        new ProviderPreset("lmstudio", "LM Studio", "http://localhost:1234/v1", "",
+            RequiresApiKey: false),
+    };
+
+    public static ProviderPreset? Find(string? id) =>
+        string.IsNullOrWhiteSpace(id)
+            ? null
+            : All.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Resolves the preset for a config: explicit preset id first, "custom" means none,
+    /// otherwise detect from the endpoint host (keeps configs created before presets existed working).
+    /// </summary>
+    public static ProviderPreset? Resolve(EngineConfig config)
+    {
+        if (string.Equals(config.ProviderPreset, CustomId, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var explicitPreset = Find(config.ProviderPreset);
+        if (explicitPreset is not null)
+            return explicitPreset;
+
+        if (!config.IsLocal && Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var endpoint))
+        {
+            var host = endpoint.Host;
+            var byHost = All.FirstOrDefault(p => p.HostSuffixes?.Any(suffix =>
+                host.Equals(suffix, StringComparison.OrdinalIgnoreCase) ||
+                host.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase)) == true);
+            if (byHost is not null)
+                return byHost;
+        }
+
+        // Built-in ids such as "deepseek" keep their vendor defaults even behind a proxy endpoint.
+        return Find(config.Id);
+    }
+
+    public static bool IsLoopbackEndpoint(string? endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.IsLoopback;
+}

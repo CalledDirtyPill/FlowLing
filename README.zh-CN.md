@@ -83,9 +83,13 @@ FlowLing 只专注翻译，不定位为通用助手、聊天应用、笔记工�
 
 ## 引擎
 
-- Ollama：配置 `endpoint` 和 `model`
-- OpenAI：配置 `apiKey` 和 `model`
-- DeepSeek：使用 OpenAI-compatible 引擎，并将 `endpoint` 设置为 `https://api.deepseek.com`
+FlowLing 支持任何 OpenAI-compatible 的 `/chat/completions` 接口，以及原生 Ollama。
+
+- **服务商预设**：可选 OpenAI、DeepSeek、智谱 GLM、通义千问（DashScope）、Moonshot Kimi、Google Gemini、OpenRouter、SiliconFlow、Ollama、LM Studio 或自定义。预设会填好接口地址，各厂商的请求参数默认值在发请求时自动套用。
+- **获取模型列表**：从服务商拉取你的 Key 可用的模型，不用手动输入模型名。
+- **测试连接**：发送一次很小的真实请求并显示结果。
+- **额外请求参数（JSON）**：在预设默认值之后合并进请求体，把字段设为 `null` 可以删除它，例如 `{"temperature": null}`。厂商接口有变化而 FlowLing 还没更新时，可以用它临时解决。
+- **自动适配**：服务商拒绝某个可选参数时（例如 `temperature`、`response_format`、`thinking`，或要求用 `max_completion_tokens` 代替 `max_tokens`），FlowLing 会去掉或改写该参数后重试，并把这个调整按接口地址和模型记录在 `%AppData%\FlowLing\engine-compat.json`。
 
 FlowLing 不提供托管翻译服务。文本只会发送给你配置的引擎。
 

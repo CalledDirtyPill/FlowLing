@@ -85,9 +85,13 @@ Release packages are self-contained and portable. Download the zip from GitHub R
 
 ## Engines
 
-- Ollama: configure `endpoint` and `model`
-- OpenAI: configure `apiKey` and `model`
-- DeepSeek: use the OpenAI-compatible engine with `endpoint` set to `https://api.deepseek.com`
+FlowLing talks to any OpenAI-compatible `/chat/completions` endpoint, plus native Ollama.
+
+- **Provider presets**: pick OpenAI, DeepSeek, Zhipu GLM, Qwen (DashScope), Moonshot Kimi, Google Gemini, OpenRouter, SiliconFlow, Ollama, LM Studio, or Custom. A preset fills in the endpoint, and its vendor-specific request defaults are applied when requests are sent.
+- **Fetch models**: lists the models available to your key from the provider, so you don't have to type model names.
+- **Test connection**: sends one small real request and reports the result.
+- **Extra request parameters (JSON)**: merged into the request body after the preset defaults. Set a field to `null` to remove it, for example `{"temperature": null}`. Use this when a provider changes its API before FlowLing is updated.
+- **Automatic adaptation**: if a provider rejects an optional parameter (for example `temperature`, `response_format`, `thinking`, or `max_tokens` in favor of `max_completion_tokens`), FlowLing retries without it and remembers the adjustment for that endpoint and model in `%AppData%\FlowLing\engine-compat.json`.
 
 FlowLing does not provide a hosted translation service. Text is sent only to the engine you configure.
 

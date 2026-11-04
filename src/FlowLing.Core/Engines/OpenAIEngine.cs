@@ -1,61 +1,115 @@
+using System.Net;
 using System.Net.Http;
-using System.Net.Http.Json;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FlowLing.Core.Models;
 using FlowLing.Core.Services;
 
 namespace FlowLing.Core.Engines;
 
+/// <summary>
+/// Engine for any OpenAI-compatible <c>/chat/completions</c> endpoint.
+/// The request body is built in layers: protocol defaults → provider preset → user extra body →
+/// adjustments learned from earlier 400 responses. Vendor quirks belong in data, not here.
+/// </summary>
 public class OpenAIEngine : ITranslateEngine
 {
+    private const int MaxAdaptiveRetries = 3;
+
     private readonly EngineConfig _config;
     private readonly HttpClient _http;
+    private readonly IEngineCompatibilityStore _compatibilityStore;
+    private readonly string _compatibilityKey;
 
     public string Name => _config.Name;
     public string ProviderId => _config.Id;
     public string ModelId => _config.Model;
     public bool IsLocal => _config.IsLocal;
     public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(_config.ApiKey) &&
-        !string.IsNullOrWhiteSpace(_config.Model);
+        !string.IsNullOrWhiteSpace(_config.Model) &&
+        (!string.IsNullOrWhiteSpace(_config.ApiKey) || !RequiresApiKey(_config));
 
-    private readonly bool _isGlm;
+    public OpenAIEngine(EngineConfig config, IEngineCompatibilityStore? compatibilityStore = null)
+        : this(config, compatibilityStore, handler: null)
+    {
+    }
 
-    public OpenAIEngine(EngineConfig config)
+    internal OpenAIEngine(EngineConfig config, IEngineCompatibilityStore? compatibilityStore, HttpMessageHandler? handler)
     {
         _config = config;
-        var endpoint = (config.Endpoint ?? "https://api.openai.com").TrimEnd('/') + "/";
-        _isGlm = endpoint.Contains("bigmodel", StringComparison.OrdinalIgnoreCase);
-        _http = new HttpClient
-        {
-            BaseAddress = new Uri(endpoint),
-            Timeout = TimeSpan.FromSeconds(60)
-        };
-        _http.DefaultRequestHeaders.Add("Authorization", $"Bearer {config.ApiKey}");
+        _compatibilityStore = compatibilityStore ?? new InMemoryEngineCompatibilityStore();
+        _compatibilityKey = EngineCompatibility.KeyFor(config);
+        _http = CreateHttpClient(config, TimeSpan.FromSeconds(60), handler);
     }
 
     public async Task<TranslationEngineResponse> Translate(TranslationRequest request, CancellationToken ct)
     {
-        var body = CreateRequestBody(_config, request, _isGlm);
+        var compatibility = _compatibilityStore.Get(_compatibilityKey) ?? new EngineCompatibility();
+        var learned = false;
 
-        if (_isGlm)
+        for (var attempt = 0; ; attempt++)
         {
-            var traceOpts = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-            ErrorLogger.Trace($"OpenAIEngine [GLM] request body: {JsonSerializer.Serialize(body, traceOpts)}");
+            var body = CreateRequestBody(_config, request, compatibility);
+            var payload = body.ToJsonString(SerializerOptions);
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await _http.PostAsync("chat/completions", content, ct);
+            var rawJson = await response.Content.ReadAsStringAsync(ct);
+
+            if (response.IsSuccessStatusCode)
+            {
+                if (learned)
+                    _compatibilityStore.Set(_compatibilityKey, compatibility);
+
+                ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] raw response (first 500 chars): {Truncate(rawJson, 500)}");
+                var json = JsonDocument.Parse(rawJson).RootElement;
+                var result = ParseResponse(json);
+                ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] parsed content (first 300 chars): {Truncate(result.Content, 300)}");
+                return result;
+            }
+
+            var adjustment = attempt < MaxAdaptiveRetries
+                ? ProviderErrorAnalyzer.Analyze(response.StatusCode, rawJson, body)
+                : null;
+            if (adjustment is null || !Apply(compatibility, adjustment))
+                throw CreateHttpError(response.StatusCode, rawJson);
+
+            learned = true;
+            ErrorLogger.Trace(
+                $"OpenAIEngine [{_config.Name}] HTTP {(int)response.StatusCode}, retrying with {adjustment.Kind} '{adjustment.Parameter}'. " +
+                $"Provider said: {Truncate(ProviderErrorAnalyzer.ExtractMessage(rawJson), 300)}");
         }
-
-        var response = await _http.PostAsJsonAsync("chat/completions", body, ct);
-        response.EnsureSuccessStatusCode();
-
-        var rawJson = await response.Content.ReadAsStringAsync(ct);
-        ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] raw response (first 500 chars): {Truncate(rawJson, 500)}");
-
-        var json = JsonDocument.Parse(rawJson).RootElement;
-        var result = ParseResponse(json);
-        ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] parsed content (first 300 chars): {Truncate(result.Content, 300)}");
-        return result;
     }
+
+    private static bool Apply(EngineCompatibility compatibility, RequestAdjustment adjustment)
+    {
+        switch (adjustment.Kind)
+        {
+            case RequestAdjustmentKind.UseMaxCompletionTokens when !compatibility.UseMaxCompletionTokens:
+                compatibility.UseMaxCompletionTokens = true;
+                return true;
+            case RequestAdjustmentKind.RemoveParameter:
+                return compatibility.RemovedParameters.Add(adjustment.Parameter);
+            default:
+                return false;
+        }
+    }
+
+    internal static HttpRequestException CreateHttpError(HttpStatusCode status, string? body)
+    {
+        var detail = ProviderErrorAnalyzer.ExtractMessage(body);
+        var message = string.IsNullOrWhiteSpace(detail)
+            ? $"HTTP {(int)status} ({status})"
+            : $"HTTP {(int)status}: {detail}";
+        return new HttpRequestException(message, null, status);
+    }
+
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength] + "…";
@@ -65,18 +119,20 @@ public class OpenAIEngine : ITranslateEngine
         var choices = json.GetProperty("choices");
         var firstChoice = choices[0];
         var message = firstChoice.GetProperty("message");
-        var content = message.GetProperty("content").GetString() ?? "";
+        var content = message.TryGetProperty("content", out var contentJson) && contentJson.ValueKind == JsonValueKind.String
+            ? contentJson.GetString() ?? ""
+            : "";
         var finishReason = firstChoice.TryGetProperty("finish_reason", out var finish)
             ? finish.GetString()
             : null;
         TokenUsage? usage = null;
-        if (json.TryGetProperty("usage", out var usageJson))
+        if (json.TryGetProperty("usage", out var usageJson) && usageJson.ValueKind == JsonValueKind.Object)
         {
             var input = ReadInt64(usageJson, "prompt_tokens");
             var output = ReadInt64(usageJson, "completion_tokens");
             var total = ReadInt64(usageJson, "total_tokens");
             var cached = ReadInt64(usageJson, "prompt_cache_hit_tokens");
-            if (usageJson.TryGetProperty("prompt_tokens_details", out var details))
+            if (usageJson.TryGetProperty("prompt_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object)
                 cached = Math.Max(cached, ReadInt64(details, "cached_tokens"));
             usage = new TokenUsage(input, output, cached, total);
         }
@@ -91,7 +147,7 @@ public class OpenAIEngine : ITranslateEngine
             : 0;
     }
 
-    internal static object CreateRequestBody(
+    internal static JsonObject CreateRequestBody(
         EngineConfig config,
         string systemPrompt,
         string text)
@@ -101,111 +157,157 @@ public class OpenAIEngine : ITranslateEngine
             new TranslationRequest(text, "", "", systemPrompt));
     }
 
-    internal static object CreateRequestBody(
+    internal static JsonObject CreateRequestBody(
         EngineConfig config,
         TranslationRequest request,
-        bool isGlm = false)
+        EngineCompatibility? compatibility = null)
     {
         var mode = request.Mode == TranslationMode.Quick ? "quick" : "fine";
         var context = string.IsNullOrWhiteSpace(request.ContextCode)
             ? ""
             : $"; context={request.ContextCode}";
-        var jsonOpts = new JsonSerializerOptions
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
         var userContent =
             $"target={request.TargetLanguageCode}; mode={mode}{context}\n" +
-            $"text={JsonSerializer.Serialize(request.SourceText, jsonOpts)}";
+            $"text={JsonSerializer.Serialize(request.SourceText, SerializerOptions)}";
 
-        var messages = new[]
-        {
-            new { role = "system", content = request.SystemPrompt },
-            new { role = "user", content = userContent }
-        };
-
-        var maxTokens = isGlm
-            ? Math.Max(request.MaxOutputTokens ?? 512, 1024)
-            : request.MaxOutputTokens ?? 512;
-
-        if (isGlm)
-        {
-            if (config.UseStructuredOutput)
-            {
-                return new
-                {
-                    model = config.Model,
-                    temperature = 0,
-                    max_tokens = maxTokens,
-                    response_format = new { type = "json_object" },
-                    thinking = new { type = "disabled" },
-                    messages
-                };
-            }
-
-            return new
-            {
-                model = config.Model,
-                temperature = 0,
-                max_tokens = maxTokens,
-                thinking = new { type = "disabled" },
-                messages
-            };
-        }
-
-        if (IsDeepSeek(config))
-        {
-            if (config.UseStructuredOutput)
-            {
-                return new
-                {
-                    model = config.Model,
-                    temperature = 0,
-                    max_tokens = maxTokens,
-                    response_format = new { type = "json_object" },
-                    thinking = new { type = "disabled" },
-                    messages
-                };
-            }
-
-            return new
-            {
-                model = config.Model,
-                temperature = 0,
-                max_tokens = maxTokens,
-                thinking = new { type = "disabled" },
-                messages
-            };
-        }
-
-        if (config.UseStructuredOutput)
-        {
-            return new
-            {
-                model = config.Model,
-                temperature = 0,
-                max_tokens = maxTokens,
-                response_format = new { type = "json_object" },
-                messages
-            };
-        }
-
-        return new
-        {
-            model = config.Model,
-            temperature = 0,
-            max_tokens = maxTokens,
-            messages
-        };
+        return BuildBody(
+            config,
+            request.SystemPrompt,
+            userContent,
+            request.MaxOutputTokens ?? 512,
+            config.UseStructuredOutput,
+            compatibility);
     }
 
-    private static bool IsDeepSeek(EngineConfig config)
+    /// <summary>Applies all body layers. Shared by translation and the connection test.</summary>
+    internal static JsonObject BuildBody(
+        EngineConfig config,
+        string systemPrompt,
+        string userContent,
+        int maxOutputTokens,
+        bool structuredOutput,
+        EngineCompatibility? compatibility)
     {
-        if (string.Equals(config.Id, "deepseek", StringComparison.OrdinalIgnoreCase))
-            return true;
+        var preset = ProviderPresets.Resolve(config);
+        if (preset?.MinOutputTokens is { } minTokens)
+            maxOutputTokens = Math.Max(maxOutputTokens, minTokens);
 
-        return Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var endpoint) &&
-            string.Equals(endpoint.Host, "api.deepseek.com", StringComparison.OrdinalIgnoreCase);
+        // Layer 1: protocol defaults understood by every OpenAI-compatible server.
+        var body = new JsonObject
+        {
+            ["model"] = config.Model,
+            ["temperature"] = 0,
+            ["max_tokens"] = maxOutputTokens
+        };
+        if (structuredOutput)
+            body["response_format"] = new JsonObject { ["type"] = "json_object" };
+
+        // Layer 2 + 3: preset defaults, then the user's own overrides.
+        MergeInto(body, ParseExtraBody(preset?.ExtraBody));
+        MergeInto(body, ParseExtraBody(config.ExtraBody));
+
+        // Layer 4: what this endpoint + model taught us via earlier 400 responses.
+        if (compatibility is not null)
+        {
+            if (compatibility.UseMaxCompletionTokens && body.Remove("max_tokens", out var maxTokens))
+                body["max_completion_tokens"] = maxTokens;
+            foreach (var parameter in compatibility.RemovedParameters)
+                body.Remove(parameter);
+        }
+
+        body["messages"] = new JsonArray
+        {
+            new JsonObject { ["role"] = "system", ["content"] = systemPrompt },
+            new JsonObject { ["role"] = "user", ["content"] = userContent }
+        };
+        return body;
+    }
+
+    /// <summary>Returns null for empty input; throws <see cref="JsonException"/> if the text is not a JSON object.</summary>
+    public static JsonObject? ParseExtraBody(string? extraBody)
+    {
+        if (string.IsNullOrWhiteSpace(extraBody))
+            return null;
+
+        return JsonNode.Parse(extraBody) as JsonObject
+            ?? throw new JsonException("Extra request body must be a JSON object.");
+    }
+
+    public static bool TryValidateExtraBody(string? extraBody, out string? error)
+    {
+        try
+        {
+            ParseExtraBody(extraBody);
+            error = null;
+            return true;
+        }
+        catch (JsonException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private static void MergeInto(JsonObject target, JsonObject? overrides)
+    {
+        if (overrides is null)
+            return;
+
+        foreach (var (key, value) in overrides)
+        {
+            if (key is "messages")
+                continue;
+
+            if (value is null)
+            {
+                target.Remove(key);
+                continue;
+            }
+
+            if (value is JsonObject overrideObject && target[key] is JsonObject existingObject)
+            {
+                MergeInto(existingObject, overrideObject);
+                continue;
+            }
+
+            target[key] = value.DeepClone();
+        }
+    }
+
+    /// <summary>
+    /// Accepts a base URL with or without a trailing slash, and tolerates users pasting the full
+    /// <c>/chat/completions</c> URL.
+    /// </summary>
+    public static string NormalizeEndpoint(string? endpoint)
+    {
+        var value = string.IsNullOrWhiteSpace(endpoint) ? "https://api.openai.com/v1" : endpoint.Trim();
+        value = value.TrimEnd('/');
+        foreach (var suffix in new[] { "/chat/completions", "/completions", "/models" })
+        {
+            if (value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                value = value[..^suffix.Length];
+                break;
+            }
+        }
+
+        return value + "/";
+    }
+
+    internal static bool RequiresApiKey(EngineConfig config) =>
+        (ProviderPresets.Resolve(config)?.RequiresApiKey ?? true) &&
+        !ProviderPresets.IsLoopbackEndpoint(config.Endpoint);
+
+    internal static HttpClient CreateHttpClient(EngineConfig config, TimeSpan timeout, HttpMessageHandler? handler = null)
+    {
+        var http = new HttpClient(handler ?? new HttpClientHandler())
+        {
+            BaseAddress = new Uri(NormalizeEndpoint(config.Endpoint)),
+            Timeout = timeout
+        };
+        if (!string.IsNullOrWhiteSpace(config.ApiKey))
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey.Trim());
+        return http;
     }
 
     public void Dispose()

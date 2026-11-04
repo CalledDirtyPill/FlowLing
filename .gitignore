@@ -21,3 +21,6 @@ artifacts/
 ## OS
 Thumbs.db
 .DS_Store
+
+## Internal docs (not for public repo)
+docs_Internal/

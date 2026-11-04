@@ -204,6 +204,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         UiCultureComboBox.SelectedValue = _localization.CurrentCulture.Name;
         _isLoadingUiCulture = false;
 
+        PopulatePresetSelector();
         EngineListBox.ItemsSource = null;
         EngineListBox.ItemsSource = _config.Engines;
 
@@ -259,11 +260,158 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             EngineIdBox.Text = eng.Id;
             EngineEndpointBox.Text = eng.Endpoint ?? "";
             EngineApiKeyBox.Text = eng.ApiKey ?? "";
-            EngineModelBox.Text = eng.Model;
+            SetModelChoices(Array.Empty<string>(), eng.Model);
             EngineIsLocalBox.IsChecked = eng.IsLocal;
+            EngineExtraBodyBox.Text = eng.ExtraBody ?? "";
+            SelectPresetWithoutApplying(GetPresetSelection(eng));
+            SetEngineProbeStatus("", isError: false);
         }
 
         UpdateDeleteEngineButtonState();
+    }
+
+    private bool _isPresetSelectorChanging;
+    private CancellationTokenSource? _engineProbeCts;
+
+    private void PopulatePresetSelector()
+    {
+        _isPresetSelectorChanging = true;
+        EnginePresetSelector.Items.Clear();
+        var custom = new ComboBoxItem { Tag = ProviderPresets.CustomId };
+        custom.SetResourceReference(ContentControl.ContentProperty, "Settings.Models.Preset.Custom");
+        EnginePresetSelector.Items.Add(custom);
+        foreach (var preset in ProviderPresets.All)
+            EnginePresetSelector.Items.Add(new ComboBoxItem { Content = preset.DisplayName, Tag = preset.Id });
+        _isPresetSelectorChanging = false;
+    }
+
+    private static string GetPresetSelection(EngineConfig engine) =>
+        ProviderPresets.Resolve(engine)?.Id ?? ProviderPresets.CustomId;
+
+    private void SelectPresetWithoutApplying(string presetId)
+    {
+        _isPresetSelectorChanging = true;
+        EnginePresetSelector.SelectedItem = EnginePresetSelector.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Tag is string tag && tag == presetId);
+        _isPresetSelectorChanging = false;
+    }
+
+    private string SelectedPresetId =>
+        EnginePresetSelector.SelectedItem is ComboBoxItem { Tag: string id } ? id : ProviderPresets.CustomId;
+
+    private void EnginePresetSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isPresetSelectorChanging || ProviderPresets.Find(SelectedPresetId) is not { } preset)
+            return;
+
+        // Presets only fill the connection fields; their vendor-specific body defaults are applied at
+        // request time, so the extra-body box stays reserved for the user's own overrides.
+        EngineEndpointBox.Text = preset.Endpoint;
+        EngineIsLocalBox.IsChecked = preset.IsLocal;
+        SetModelChoices(Array.Empty<string>(), preset.DefaultModel);
+        if (string.IsNullOrWhiteSpace(EngineNameBox.Text) || EngineNameBox.Text == "New Engine")
+            EngineNameBox.Text = preset.DisplayName;
+        SetEngineProbeStatus(
+            string.IsNullOrWhiteSpace(preset.DefaultModel) ? L("Settings.Models.PickModelHint") : "",
+            isError: false);
+    }
+
+    private void SetModelChoices(IReadOnlyList<string> models, string currentModel)
+    {
+        EngineModelBox.Items.Clear();
+        foreach (var model in models)
+            EngineModelBox.Items.Add(model);
+        EngineModelBox.Text = currentModel;
+    }
+
+    private EngineConfig BuildDraftEngineConfig()
+    {
+        var selected = EngineListBox.SelectedItem as EngineConfig;
+        return new EngineConfig
+        {
+            Id = EngineIdBox.Text,
+            Name = EngineNameBox.Text,
+            Endpoint = string.IsNullOrWhiteSpace(EngineEndpointBox.Text) ? null : EngineEndpointBox.Text.Trim(),
+            ApiKey = string.IsNullOrWhiteSpace(EngineApiKeyBox.Text) ? null : EngineApiKeyBox.Text.Trim(),
+            Model = EngineModelBox.Text.Trim(),
+            IsLocal = EngineIsLocalBox.IsChecked == true,
+            UseStructuredOutput = selected?.UseStructuredOutput ?? true,
+            ProviderPreset = SelectedPresetId,
+            ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim()
+        };
+    }
+
+    private void SetEngineProbeStatus(string text, bool isError)
+    {
+        EngineProbeStatusText.Text = text;
+        EngineProbeStatusText.Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter()
+            .ConvertFromString(isError ? "#FFC2410C" : "#FF16803C")!;
+    }
+
+    private CancellationToken RestartEngineProbe()
+    {
+        _engineProbeCts?.Cancel();
+        _engineProbeCts?.Dispose();
+        _engineProbeCts = new CancellationTokenSource();
+        return _engineProbeCts.Token;
+    }
+
+    private async void FetchModels_Click(object sender, RoutedEventArgs e)
+    {
+        var draft = BuildDraftEngineConfig();
+        var ct = RestartEngineProbe();
+        FetchModelsButton.IsEnabled = false;
+        SetEngineProbeStatus(L("Settings.Models.FetchingModels"), isError: false);
+        try
+        {
+            var models = await EngineProbe.ListModelsAsync(draft, ct);
+            SetModelChoices(models, EngineModelBox.Text);
+            SetEngineProbeStatus(_localization.Format("Settings.Models.FetchModelsDone", models.Count), isError: false);
+            if (models.Count > 0)
+                EngineModelBox.IsDropDownOpen = true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            var message = ex is TaskCanceledException ? "Timeout" : ex.Message;
+            SetEngineProbeStatus(_localization.Format("Settings.Models.FetchModelsFailed", message), isError: true);
+        }
+        finally
+        {
+            FetchModelsButton.IsEnabled = true;
+        }
+    }
+
+    private async void TestConnection_Click(object sender, RoutedEventArgs e)
+    {
+        var draft = BuildDraftEngineConfig();
+        if (!OpenAIEngine.TryValidateExtraBody(draft.ExtraBody, out _))
+        {
+            SetEngineProbeStatus(L("Settings.Models.ExtraBody.Invalid"), isError: true);
+            return;
+        }
+
+        var ct = RestartEngineProbe();
+        TestConnectionButton.IsEnabled = false;
+        SetEngineProbeStatus(L("Settings.Models.Testing"), isError: false);
+        try
+        {
+            var result = await EngineProbe.TestConnectionAsync(draft, EngineFactory.CompatibilityStore, ct);
+            if (result.Success)
+                SetEngineProbeStatus(_localization.Format("Settings.Models.TestSucceeded", result.ElapsedMs), isError: false);
+            else
+                SetEngineProbeStatus(_localization.Format("Settings.Models.TestFailed", result.Error), isError: true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            TestConnectionButton.IsEnabled = true;
+        }
     }
 
     private void AddEngine_Click(object sender, RoutedEventArgs e)
@@ -273,7 +421,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             Id = "new-engine",
             Name = "New Engine",
-            Model = "default",
+            Model = "",
             IsLocal = false
         };
         _config.Engines.Add(eng);
@@ -323,6 +471,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             eng.ApiKey = string.IsNullOrWhiteSpace(EngineApiKeyBox.Text) ? null : EngineApiKeyBox.Text;
             eng.Model = EngineModelBox.Text;
             eng.IsLocal = EngineIsLocalBox.IsChecked == true;
+            eng.ProviderPreset = SelectedPresetId;
+            eng.ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim();
         }
     }
 
@@ -391,6 +541,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         ApplySelectedEngineDraft();
 
+        var invalidExtraBody = _config.Engines.FirstOrDefault(engine =>
+            !engine.IsLocal && !OpenAIEngine.TryValidateExtraBody(engine.ExtraBody, out _));
+        if (invalidExtraBody is not null)
+        {
+            EngineListBox.SelectedItem = invalidExtraBody;
+            SetEngineProbeStatus(L("Settings.Models.ExtraBody.Invalid"), isError: true);
+            SettingsStatusText.Text = L("Settings.Models.ExtraBody.Invalid");
+            return;
+        }
+
         _config.Ball.StartEnabled = BallStartEnabledBox.IsChecked == true;
         _config.Ball.HideInFullscreen = BallHideInFullscreenBox.IsChecked == true;
         _config.LaunchAtStartup = LaunchAtStartupBox.IsChecked == true;
@@ -457,10 +617,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 continue;
             }
 
-            ITranslateEngine engine = engConfig.IsLocal
-                ? new OllamaEngine(engConfig)
-                : new OpenAIEngine(engConfig);
-            _translateService.RegisterEngine(engine);
+            _translateService.RegisterEngine(EngineFactory.Create(engConfig));
             _appliedEngineSignatures[engConfig.Id] = signature;
         }
     }
@@ -480,7 +637,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             config.Endpoint ?? "",
             config.ApiKey ?? "",
             config.Model,
-            config.IsLocal ? "local" : "remote");
+            config.IsLocal ? "local" : "remote",
+            config.UseStructuredOutput ? "structured" : "plain",
+            config.ProviderPreset ?? "",
+            config.ExtraBody ?? "");
     }
 
     private void RefreshEngineList()

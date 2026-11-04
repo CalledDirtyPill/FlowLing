@@ -872,8 +872,13 @@
                                     </WrapPanel>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="2">
+                                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
                                     <TextBlock Text="{DynamicResource Settings.Models.Configuration}" Style="{StaticResource SectionTitleText}"/>
+                                    <TextBlock Text="{DynamicResource Settings.Models.Preset}" Style="{StaticResource LabelText}"/>
+                                    <ComboBox x:Name="EnginePresetSelector"
+                                              Margin="0,0,0,8"
+                                              SelectionChanged="EnginePresetSelector_SelectionChanged"/>
                                     <TextBlock Text="{DynamicResource Settings.Models.Name}" Style="{StaticResource LabelText}"/>
                                     <TextBox x:Name="EngineNameBox" Margin="0,0,0,8"/>
                                     <TextBlock Text="{DynamicResource Settings.Models.Id}" Style="{StaticResource LabelText}"/>
@@ -883,16 +888,54 @@
                                     <TextBlock Text="{DynamicResource Settings.Models.ApiKey}" Style="{StaticResource LabelText}"/>
                                     <TextBox x:Name="EngineApiKeyBox" FontFamily="Consolas, Cascadia Mono" FontSize="12" Margin="0,0,0,8"/>
                                     <TextBlock Text="{DynamicResource Settings.Models.ModelName}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="EngineModelBox" Margin="0,0,0,8"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="EngineModelBox"
+                                                  IsEditable="True"
+                                                  IsTextSearchEnabled="False"/>
+                                        <Button x:Name="FetchModelsButton"
+                                                Grid.Column="1"
+                                                Margin="8,0,0,0"
+                                                Content="{DynamicResource Settings.Models.FetchModels}"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Click="FetchModels_Click"/>
+                                    </Grid>
                                     <CheckBox x:Name="EngineIsLocalBox"
                                               Content="{DynamicResource Settings.Models.Local}"
-                                              Margin="0,4,0,0"/>
+                                              Margin="0,4,0,8"/>
+                                    <TextBlock Text="{DynamicResource Settings.Models.ExtraBody}" Style="{StaticResource LabelText}"/>
+                                    <TextBox x:Name="EngineExtraBodyBox"
+                                             FontFamily="Consolas, Cascadia Mono"
+                                             FontSize="12"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             MinHeight="56"
+                                             VerticalScrollBarVisibility="Auto"/>
+                                    <TextBlock Text="{DynamicResource Settings.Models.ExtraBody.Hint}"
+                                               TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               FontSize="12"
+                                               Margin="0,4,0,8"/>
+                                    <WrapPanel Orientation="Horizontal">
+                                        <Button x:Name="TestConnectionButton"
+                                                Content="{DynamicResource Settings.Models.TestConnection}"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Click="TestConnection_Click"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="EngineProbeStatusText"
+                                               TextWrapping="Wrap"
+                                               FontSize="12"
+                                               Margin="0,6,0,0"/>
                                     <TextBlock Text="{DynamicResource Settings.Models.DraftHint}"
                                                TextWrapping="Wrap"
                                                Foreground="{StaticResource TextMutedBrush}"
                                                FontSize="12"
                                                Margin="0,12,0,0"/>
                                 </StackPanel>
+                                </ScrollViewer>
                             </Grid>
                         </TabItem>
 
