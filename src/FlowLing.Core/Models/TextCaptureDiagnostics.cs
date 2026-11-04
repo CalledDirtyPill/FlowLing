@@ -15,6 +15,7 @@ public sealed class TextCaptureDiagnostics
     public CaptureProbeResult DeepUia { get; init; } = new();
     public CaptureProbeResult ClipboardFallback { get; init; } = new();
     public List<string> FailureHints { get; init; } = new();
+    public string UiaRouteCacheSummary { get; init; } = "";
 
     public string ToReport()
     {
@@ -40,6 +41,9 @@ public sealed class TextCaptureDiagnostics
         AppendProbe(sb, "UIA Fast", FastUia);
         AppendProbe(sb, "UIA Deep", DeepUia);
         AppendProbe(sb, "Clipboard Fallback", ClipboardFallback);
+        sb.AppendLine("UIA Route Cache (this session):");
+        sb.AppendLine(ValueOrEmpty(UiaRouteCacheSummary));
+        sb.AppendLine();
         sb.AppendLine("Hints:");
         if (FailureHints.Count == 0)
             sb.AppendLine("- <none>");

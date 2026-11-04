@@ -6,7 +6,8 @@ namespace FlowLing.Core.Services;
 
 internal sealed class UiaRouteHintStore
 {
-    internal const int SchemaVersion = 1;
+    // 2: route keys no longer embed web pages' DOM class lists (see UiaRouteKey); version 1 entries never match.
+    internal const int SchemaVersion = 2;
     internal const int MaxEntries = 256;
     internal const int MaxFileBytes = 1024 * 1024;
     internal static readonly TimeSpan TimeToLive = TimeSpan.FromDays(30);

@@ -939,7 +939,11 @@ public class TextCaptureServiceTests
             "private static int[] AppendPath");
 
         Assert.Contains("bool AncestorOffscreen", boundedSearch);
-        Assert.Contains("IsElementItselfOffscreen(current)", boundedSearch);
+        // Per-node properties come back with the navigation calls instead of separate cross-process calls.
+        Assert.Contains("IsCachedOffscreen(current)", boundedSearch);
+        Assert.Contains("request.Add(AutomationElement.IsOffscreenProperty)", boundedSearch);
+        Assert.Contains("request.Add(AutomationElement.IsTextPatternAvailableProperty)", boundedSearch);
+        Assert.Contains("GetFirstChild(current, request)", boundedSearch);
         Assert.Contains("currentOffscreen", boundedSearch);
         Assert.DoesNotContain("IsElementOffscreen(current)", boundedSearch);
         Assert.DoesNotContain("GetParent(current)", boundedSearch);

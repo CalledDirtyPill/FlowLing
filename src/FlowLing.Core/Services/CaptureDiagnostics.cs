@@ -123,7 +123,8 @@ internal static class CaptureDiagnostics
             FastUia = fast,
             DeepUia = deep,
             ClipboardFallback = clipboard,
-            FailureHints = hints
+            FailureHints = hints,
+            UiaRouteCacheSummary = TextCaptureService.DescribeUiaRouteCache()
         };
     }
 

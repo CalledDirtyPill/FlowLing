@@ -162,18 +162,50 @@ internal sealed class UiaRouteHintCache
         }
     }
 
+    /// <summary>
+    /// Keeps the stable container as the common ancestor of the selections seen for a route:
+    /// a sample inside the current container validates it; a sample outside shrinks it to the shared ancestor
+    /// and starts counting again; without a container, the first one comes from the last two samples.
+    /// Validation used to count any new prefix (the key holds one container per route), so containers that kept
+    /// changing were "validated" and persisted.
+    /// </summary>
     private void LearnStableContainer(UiaRouteHintData sample, DateTimeOffset now)
     {
-        var previous = _entries.Values
-            .Where(entry => entry.Hint.Kind == UiaRouteHintKind.BoundedLeafSample)
-            .Where(entry => entry.Hint.Identity.Equals(sample.Identity, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(entry => entry.LastSuccessUtc)
-            .FirstOrDefault();
-        if (previous is null || previous.Hint.Anchor != sample.Anchor)
-            return;
+        var stableKey = BuildKey(0, new UiaRouteHintData { Identity = sample.Identity, Kind = UiaRouteHintKind.StableContainer });
+        int[] container;
+        int validationCount;
 
-        var prefix = CommonPrefix(previous.Hint.ChildPath, sample.ChildPath);
-        if (prefix.Length == 0)
+        if (_entries.TryGetValue(stableKey, out var existing) && existing.Hint.Anchor == sample.Anchor)
+        {
+            if (sample.ChildPath.AsSpan().StartsWith(existing.Hint.ChildPath))
+            {
+                _entries[stableKey] = existing with
+                {
+                    ValidationCount = existing.ValidationCount + 1,
+                    LastSuccessUtc = now
+                };
+                PersistentVersion++;
+                return;
+            }
+
+            container = CommonPrefix(existing.Hint.ChildPath, sample.ChildPath);
+            validationCount = 1;
+        }
+        else
+        {
+            var previous = _entries.Values
+                .Where(entry => entry.Hint.Kind == UiaRouteHintKind.BoundedLeafSample)
+                .Where(entry => entry.Hint.Identity.Equals(sample.Identity, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(entry => entry.LastSuccessUtc)
+                .FirstOrDefault();
+            if (previous is null || previous.Hint.Anchor != sample.Anchor)
+                return;
+
+            container = CommonPrefix(previous.Hint.ChildPath, sample.ChildPath);
+            validationCount = 1;
+        }
+
+        if (container.Length < MinimumStableDepth(sample.Anchor))
             return;
 
         var stable = new UiaRouteHintData
@@ -181,14 +213,101 @@ internal sealed class UiaRouteHintCache
             Identity = sample.Identity,
             Kind = UiaRouteHintKind.StableContainer,
             Anchor = sample.Anchor,
-            ChildPath = prefix
+            ChildPath = container
         };
-        var key = BuildKey(0, stable);
-        var validationCount = _entries.TryGetValue(key, out var existing)
-            ? existing.ValidationCount + 1
-            : 1;
-        _entries[key] = new CacheEntry(stable, 0, validationCount, 0, now);
+        _entries[stableKey] = new CacheEntry(stable, 0, validationCount, 0, now);
         PersistentVersion++;
+    }
+
+    /// <summary>
+    /// A container one level below the window root (e.g. "root's 17th child") barely narrows the search, so
+    /// root-anchored containers need at least two levels; one level below the focused element is already specific.
+    /// </summary>
+    internal static int MinimumStableDepth(UiaRouteAnchorData anchor) =>
+        anchor == UiaRouteAnchorData.WindowRoot ? 2 : 1;
+
+    // ── Effectiveness: a stable container must actually reduce the nodes a bounded search visits ──────────
+
+    private const int MinimumHintedSamples = 3;
+    private const int MinimumBaselineSamples = 2;
+    private const double RequiredVisitedRatio = 0.8;
+    private const int MaxCostSamples = 20;
+
+    private readonly Dictionary<string, SearchCost> _costs = new(StringComparer.OrdinalIgnoreCase);
+
+    public int DemotedStableHints { get; private set; }
+
+    /// <summary>
+    /// Records how many nodes a successful bounded search visited, with or without a stable container hint.
+    /// Once enough samples exist, a hint that does not cut the visited nodes by at least 20% is dropped.
+    /// </summary>
+    public void RecordSearchCost(string identity, bool usedStableHint, int visitedNodes)
+    {
+        if (string.IsNullOrWhiteSpace(identity) || visitedNodes <= 0)
+            return;
+
+        lock (_sync)
+        {
+            var cost = _costs.TryGetValue(identity, out var existing) ? existing : new SearchCost();
+            cost = usedStableHint
+                ? cost with { Hinted = cost.Hinted.Add(visitedNodes) }
+                : cost with { Baseline = cost.Baseline.Add(visitedNodes) };
+            _costs[identity] = cost;
+
+            if (cost.Hinted.Count < MinimumHintedSamples || cost.Baseline.Count < MinimumBaselineSamples)
+                return;
+            if (cost.Hinted.Average <= cost.Baseline.Average * RequiredVisitedRatio)
+                return;
+
+            var removed = _entries
+                .Where(pair => pair.Value.Hint.Kind == UiaRouteHintKind.StableContainer &&
+                               pair.Value.Hint.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase))
+                .Select(pair => pair.Key)
+                .ToArray();
+            foreach (var key in removed)
+                _entries.Remove(key);
+
+            _costs[identity] = cost with { Hinted = default };
+            if (removed.Length > 0)
+            {
+                DemotedStableHints++;
+                PersistentVersion++;
+            }
+        }
+    }
+
+    public int Count
+    {
+        get
+        {
+            lock (_sync)
+                return _entries.Count;
+        }
+    }
+
+    public int StableContainerCount
+    {
+        get
+        {
+            lock (_sync)
+                return _entries.Values.Count(entry => entry.Hint.Kind == UiaRouteHintKind.StableContainer);
+        }
+    }
+
+    private readonly record struct RunningAverage(int Count, double Sum)
+    {
+        public double Average => Count == 0 ? 0 : Sum / Count;
+
+        /// <summary>Keeps roughly the last <see cref="MaxCostSamples"/> samples by halving old weight.</summary>
+        public RunningAverage Add(int value) => Count >= MaxCostSamples
+            ? new RunningAverage(Count / 2 + 1, Sum / 2 + value)
+            : new RunningAverage(Count + 1, Sum + value);
+    }
+
+    private sealed record SearchCost
+    {
+        public RunningAverage Hinted { get; init; }
+        public RunningAverage Baseline { get; init; }
     }
 
     private void EvictOverflow()
