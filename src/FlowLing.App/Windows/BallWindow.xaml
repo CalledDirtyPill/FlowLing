@@ -29,7 +29,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
@@ -64,6 +64,20 @@
                 <Trigger Property="IsPressed" Value="True">
                     <Setter Property="Background" Value="#FF4F4F58"/>
                     <Setter Property="BorderBrush" Value="#FF4F4F58"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Low-emphasis popup action: no chrome until hovered. -->
+        <Style x:Key="GhostPopupButton" TargetType="Button" BasedOn="{StaticResource PopupButton}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Padding" Value="9,4"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FFEEEEF1"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#FFE5E5E9"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -225,16 +239,18 @@
             <Border x:Name="PopupRoot"
                     Opacity="0"
                     IsHitTestVisible="False"
+                    Margin="6,0,10,12"
                     Background="White"
-                    BorderBrush="#FFD8D9DE"
+                    BorderBrush="#FFE1E2E6"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="12"
+                    MinWidth="280"
                     MaxWidth="360"
-                    MaxHeight="260"
+                    MaxHeight="280"
                     MouseEnter="HoverArea_MouseEnter"
                     MouseLeave="HoverArea_MouseLeave">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.18"/>
+                    <DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Opacity="0.14"/>
                 </Border.Effect>
                 <Grid>
                     <Grid.RowDefinitions>
@@ -243,53 +259,79 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="12,10,12,8">
+                    <Grid Grid.Row="0" Margin="12,10,12,6">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource Ball.Popup.Title}"
                                    FontSize="12"
                                    FontWeight="SemiBold"
-                                   Foreground="#FF242428"/>
-                        <TextBlock x:Name="PopupMetaText"
-                                   Grid.Column="1"
-                                   FontSize="11"
-                                   Foreground="#FF71717A"/>
+                                   Foreground="#FF55555E"
+                                   VerticalAlignment="Center"/>
+                        <!-- Long-text and "may not need translation" notices, shown as a tag next to the title. -->
+                        <Border x:Name="PopupMetaChip"
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                Padding="7,1,7,2"
+                                CornerRadius="9"
+                                Background="#FFF3EFE4"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="PopupMetaText"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="#FF6B5A33"/>
+                        </Border>
                     </Grid>
 
                     <ScrollViewer Grid.Row="1"
                                   VerticalScrollBarVisibility="Auto"
-                                  MaxHeight="150"
-                                  Margin="12,0,12,10">
+                                  MaxHeight="160"
+                                  Margin="12,0,12,12">
                         <TextBlock x:Name="PopupResultText"
                                    TextWrapping="Wrap"
-                                   FontSize="13"
-                                   LineHeight="19"
-                                   Foreground="#FF242428" />
+                                   FontSize="14"
+                                   LineHeight="22"
+                                   Foreground="#FF232327" />
                     </ScrollViewer>
 
-                    <Border Grid.Row="2"
-                            Background="#FFF2F3F5"
-                            BorderBrush="#FFE6E7EA"
+                    <Border x:Name="PopupActions"
+                            Grid.Row="2"
+                            Visibility="Collapsed"
+                            Background="#FFFAFAFB"
+                            BorderBrush="#FFEEEEF1"
                             BorderThickness="0,1,0,0"
-                            Padding="8">
-                        <WrapPanel Orientation="Horizontal"
-                                   HorizontalAlignment="Right">
+                            CornerRadius="0,0,11,11"
+                            Padding="6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="CopyResultButton"
+                                    Content="{DynamicResource MainPanel.Copy}"
+                                    Visibility="Collapsed"
+                                    Style="{StaticResource GhostPopupButton}"
+                                    Click="CopyResultButton_Click" />
                             <Button x:Name="ComparisonButton"
+                                    Grid.Column="1"
                                     Content="{DynamicResource Ball.Popup.Compare}"
                                     Visibility="Collapsed"
-                                    MinWidth="96"
-                                    Style="{StaticResource PrimaryPopupButton}"
+                                    Margin="2,0,0,0"
+                                    Style="{StaticResource GhostPopupButton}"
                                     Click="ComparisonButton_Click" />
                             <Button x:Name="OpenInGuiButton"
+                                    Grid.Column="3"
                                     Content="{DynamicResource Ball.Popup.OpenMainPanel}"
                                     Visibility="Collapsed"
-                                    MinWidth="112"
                                     Margin="8,0,0,0"
-                                    Style="{StaticResource PopupButton}"
+                                    Style="{StaticResource PrimaryPopupButton}"
                                     Click="OpenInGuiButton_Click" />
-                        </WrapPanel>
+                        </Grid>
                     </Border>
                 </Grid>
             </Border>

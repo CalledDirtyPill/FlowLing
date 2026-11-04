@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">Comparar</system:String>
     <system:String x:Key="Compare.Copy">Copiar</system:String>
     <system:String x:Key="Compare.Retry">Reintentar</system:String>
+    <system:String x:Key="Header.Mode.On">Modo traducción activado</system:String>
+    <system:String x:Key="Header.Mode.Off">Modo traducción desactivado</system:String>
+    <system:String x:Key="MainPanel.CharCount">{0} caracteres</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">Se ejecuta en la bandeja tras iniciar sesión en Windows.</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">Si no se puede leer el texto seleccionado, FlowLing envía Ctrl+C y después restaura el portapapeles.</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">Al volver a pasar sobre el mismo texto se muestra el resultado sin consultar de nuevo al modelo.</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">Los demás idiomas se traducen al idioma principal; el texto que ya está en él se traduce al secundario.</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">Mostrar la bola al iniciar FlowLing.</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">Ocultar la bola mientras una aplicación a pantalla completa, como un juego o un vídeo, esté en primer plano.</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">Conexión</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">Modelo</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">Avanzado</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">Falta la clave de API</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">Falta el nombre del modelo</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">Local</system:String>
 </ResourceDictionary>

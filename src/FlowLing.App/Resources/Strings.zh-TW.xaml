@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">開始對比</system:String>
     <system:String x:Key="Compare.Copy">複製</system:String>
     <system:String x:Key="Compare.Retry">重試</system:String>
+    <system:String x:Key="Header.Mode.On">翻譯模式已開啟</system:String>
+    <system:String x:Key="Header.Mode.Off">翻譯模式已關閉</system:String>
+    <system:String x:Key="MainPanel.CharCount">{0} 個字元</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">登入 Windows 後在系統匣中執行。</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">讀不到選取文字時模擬 Ctrl+C，完成後還原剪貼簿原有內容。</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">同一段文字再次懸停時直接顯示，不重複請求模型。</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">其他語言譯成主語言；原文已是主語言時，譯成次選語言。</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">啟動 FlowLing 時顯示懸浮球。</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">遊戲、影片等全螢幕應用程式在前景時隱藏懸浮球。</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">連線</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">模型</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">進階</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">缺少 API Key</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">缺少模型名稱</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">本機</system:String>
 </ResourceDictionary>

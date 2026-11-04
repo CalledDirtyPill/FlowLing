@@ -50,6 +50,31 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public ObservableCollection<ComparisonEngineItem> ComparisonEngineItems => _comparisonEngineItems;
 
+    private const string StatusDone = "#FF5F7567";
+    private const string StatusBusy = "#FF5E6573";
+    private const string StatusFailed = "#FFA0645C";
+
+    private bool _isTranslationModeOn;
+
+    // Header pill (bound from the WorkbenchTabControl template).
+    public bool IsTranslationModeOn
+    {
+        get => _isTranslationModeOn;
+        private set
+        {
+            if (_isTranslationModeOn == value) return;
+            _isTranslationModeOn = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTranslationModeOn)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TranslationModeLabel)));
+        }
+    }
+
+    public string TranslationModeLabel => L(IsTranslationModeOn ? "Header.Mode.On" : "Header.Mode.Off");
+
+    public string TranslationModeHotkey => _config.Hotkey.ToggleTranslationMode;
+
+    public void SetTranslationModeIndicator(bool isActive) => IsTranslationModeOn = isActive;
+
     public event Func<AppConfig, bool>? SettingsApplying;
 
     public MainWindow(
@@ -85,11 +110,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public void PrefillInput(string text)
     {
         RootTabs.SelectedIndex = 0;
+        ShowDirection(null);
         InputTextBox.Text = text;
         OutputTextBox.Clear();
         _lastTranslationText = "";
         CopyOutputButton.IsEnabled = false;
-        SetTranslationStatus("MainPanel.Status.Ready", "#FF16803C", "");
+        SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
         InputTextBox.Focus();
     }
 
@@ -132,11 +158,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public void ShowTranslation(TranslationPanelContent content)
     {
         RootTabs.SelectedIndex = 0;
+        ShowDirection(null);
         InputTextBox.Text = content.OriginalText;
         OutputTextBox.Text = content.TranslatedText;
         _lastTranslationText = content.TranslatedText;
         CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastTranslationText);
-        SetTranslationStatus("MainPanel.Status.QuickResult", "#FF16803C", LocalizeBuiltInModelText(content.EngineName));
+        SetTranslationStatus("MainPanel.Status.QuickResult", StatusDone, LocalizeBuiltInModelText(content.EngineName));
     }
 
     private async void TranslateButton_Click(object sender, RoutedEventArgs e)
@@ -151,29 +178,53 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var engineId = engineItem?.Tag as string;
 
         TranslateButton.IsEnabled = false;
-        TranslateButton.Content = L("MainPanel.Status.Translating");
+        TranslateButtonText.Text = L("MainPanel.Status.Translating");
         CopyOutputButton.IsEnabled = false;
-        SetTranslationStatus("MainPanel.Status.Translating", "#FFB7791F", GetEngineDisplayName(engineId));
+        SetTranslationStatus("MainPanel.Status.Translating", StatusBusy, GetEngineDisplayName(engineId));
 
         try
         {
             var startedAt = DateTimeOffset.UtcNow;
             var request = _promptManager.CreateMainPanelTranslationRequest(text, context);
+            ShowDirection(request.TargetLanguage);
             var result = await _translateService.Translate(request, CancellationToken.None, engineId);
             _lastTranslationText = result;
             OutputTextBox.Text = result;
             CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastTranslationText);
             var elapsedMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
-            SetTranslationStatus("MainPanel.Status.Completed", "#FF16803C", $"{GetEngineDisplayName(engineId)} · {elapsedMs:0} ms");
+            SetTranslationStatus("MainPanel.Status.Completed", StatusDone, $"{GetEngineDisplayName(engineId)} · {elapsedMs:0} ms");
         }
         catch (Exception ex)
         {
-            SetTranslationStatus("MainPanel.Status.Failed", "#FFC2410C", GetEngineDisplayName(engineId), LocalizeError(ex));
+            SetTranslationStatus("MainPanel.Status.Failed", StatusFailed, GetEngineDisplayName(engineId), LocalizeError(ex));
         }
         finally
         {
             TranslateButton.IsEnabled = true;
-            TranslateButton.Content = L(LocalizationKeys.MainPanelTranslate);
+            TranslateButtonText.SetResourceReference(TextBlock.TextProperty, LocalizationKeys.MainPanelTranslate);
+        }
+    }
+
+    private void ShowDirection(string? targetLanguage)
+    {
+        DirectionText.Text = string.IsNullOrWhiteSpace(targetLanguage) ? "" : $"→ {targetLanguage}";
+        DirectionChip.Visibility = string.IsNullOrWhiteSpace(targetLanguage) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void InputTextBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateInputCharCount();
+
+    private void UpdateInputCharCount()
+    {
+        var length = InputTextBox.Text.Length;
+        InputCharCountText.Text = length == 0 ? "" : _localization.Format("MainPanel.CharCount", length);
+    }
+
+    private void InputTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && TranslateButton.IsEnabled)
+        {
+            e.Handled = true;
+            TranslateButton_Click(TranslateButton, new RoutedEventArgs());
         }
     }
 
@@ -183,18 +234,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
 
         if (ClipboardWriter.TrySetText(_lastTranslationText))
-            SetTranslationStatus("MainPanel.Status.Copied", "#FF16803C", "");
+            SetTranslationStatus("MainPanel.Status.Copied", StatusDone, "");
         else
-            SetTranslationStatus("MainPanel.Status.CopyFailed", "#FFC2410C", "");
+            SetTranslationStatus("MainPanel.Status.CopyFailed", StatusFailed, "");
     }
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
+        ShowDirection(null);
         InputTextBox.Clear();
         OutputTextBox.Clear();
         _lastTranslationText = "";
         CopyOutputButton.IsEnabled = false;
-        SetTranslationStatus("MainPanel.Status.Ready", "#FF16803C", "");
+        SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
     }
 
     private void LoadSettings()
@@ -227,7 +279,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ContextSelector.SelectedIndex = 0;
         OutputTextBox.Clear();
-        SetTranslationStatus("MainPanel.Status.Ready", "#FF16803C", "");
+        SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
     }
 
     private void UiCultureComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -346,7 +398,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         EngineProbeStatusText.Text = text;
         EngineProbeStatusText.Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter()
-            .ConvertFromString(isError ? "#FFC2410C" : "#FF16803C")!;
+            .ConvertFromString(isError ? StatusFailed : StatusDone)!;
     }
 
     private CancellationToken RestartEngineProbe()
@@ -582,6 +634,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _configManager.SaveConfig(_config);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TranslationModeHotkey)));
 
         RegisterChangedEngines();
         _translateService.SetDefaultEngine(_config.DefaultEngine);
@@ -800,13 +853,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (e.AddedItems.Count == 0) return;
         var newCount = SlotCountSelector.SelectedIndex + 2;
         _isCompareEngineSelectorChanging = true;
+        var rememberedEngineIds = _config.Comparison.EngineIds;
         while (_comparisonSlots.Count < newCount)
         {
             var i = _comparisonSlots.Count;
+            var engine = i < rememberedEngineIds.Count
+                ? _comparisonEngineItems.FirstOrDefault(item => item.Id == rememberedEngineIds[i])
+                : null;
+            engine ??= _comparisonEngineItems[i % _comparisonEngineItems.Count];
             _comparisonSlots.Add(new ComparisonSlot
             {
-                EngineId = _comparisonEngineItems[i % _comparisonEngineItems.Count].Id,
-                EngineName = _comparisonEngineItems[i % _comparisonEngineItems.Count].DisplayName
+                EngineId = engine.Id,
+                EngineName = engine.DisplayName
             });
         }
         while (_comparisonSlots.Count > newCount)
@@ -814,6 +872,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _comparisonSession.Slots = _comparisonSlots.ToList();
         _isCompareEngineSelectorChanging = false;
         RefreshComparisonUi();
+        WidenToFitComparisonCards();
+    }
+
+    /// <summary>
+    /// Grows the window by exactly the cards' overflow (capped to the work area) so added comparison cards are
+    /// visible instead of scrolled off the right edge. Never shrinks it, and leaves maximized windows alone.
+    /// </summary>
+    private void WidenToFitComparisonCards()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (WindowState != WindowState.Normal)
+                return;
+
+            var overflow = CompareCardsScroller.ExtentWidth - CompareCardsScroller.ViewportWidth;
+            if (CompareCardsScroller.ViewportWidth <= 0 || overflow <= 1)
+                return;
+
+            var workArea = SystemParameters.WorkArea;
+            var newWidth = Math.Min(ActualWidth + Math.Ceiling(overflow) + 2, workArea.Width);
+            if (Left + newWidth > workArea.Right)
+                Left = Math.Max(workArea.Left, workArea.Right - newWidth);
+            Width = newWidth;
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private async void CompareStartButton_Click(object sender, RoutedEventArgs e)
@@ -868,7 +950,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_comparisonEngineItems.Count < 2) return;
         var config = _config.Comparison;
-        var count = Math.Clamp(config.SlotCount, 2, _comparisonEngineItems.Count);
+        // Always open with two cards: they fit the default window. Engines chosen for further cards are still
+        // remembered in config.EngineIds and come back when the user adds cards.
+        const int count = 2;
         _isCompareEngineSelectorChanging = true;
         _comparisonSlots.Clear();
         for (var i = 0; i < count; i++)
@@ -892,7 +976,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void SaveComparisonConfig()
     {
         _config.Comparison.SlotCount = _comparisonSlots.Count;
-        _config.Comparison.EngineIds = _comparisonSlots.Select(s => s.EngineId).ToList();
+        // Keep engines remembered for cards beyond the current count, so adding cards back restores them.
+        var engineIds = _comparisonSlots.Select(s => s.EngineId).ToList();
+        engineIds.AddRange(_config.Comparison.EngineIds.Skip(engineIds.Count));
+        _config.Comparison.EngineIds = engineIds;
         _configManager.SaveConfig(_config);
     }
 
@@ -902,6 +989,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void RefreshLocalizedRuntimeText()
     {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TranslationModeLabel)));
+        UpdateInputCharCount();
         StatusText.Text = _localization.Format(_translationStatusKey, _translationStatusArguments);
         TranslationMetaText.Text = LocalizeBuiltInModelText(TranslationMetaText.Text);
         HotkeyStatusText.Text = L("Settings.Hotkey.Hint");

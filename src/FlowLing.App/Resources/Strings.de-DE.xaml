@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">Vergleichen</system:String>
     <system:String x:Key="Compare.Copy">Kopieren</system:String>
     <system:String x:Key="Compare.Retry">Wiederholen</system:String>
+    <system:String x:Key="Header.Mode.On">Übersetzungsmodus an</system:String>
+    <system:String x:Key="Header.Mode.Off">Übersetzungsmodus aus</system:String>
+    <system:String x:Key="MainPanel.CharCount">{0} Zeichen</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">Läuft nach der Windows-Anmeldung im Infobereich.</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">Kann markierter Text nicht gelesen werden, sendet FlowLing Strg+C und stellt danach die Zwischenablage wieder her.</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">Erneutes Überfahren desselben Texts zeigt das Ergebnis ohne neue Anfrage an das Modell.</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">Andere Sprachen werden in die Hauptsprache übersetzt, Text in der Hauptsprache in die Zweitsprache.</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">Die Kugel beim Start von FlowLing anzeigen.</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">Die Kugel ausblenden, solange eine Vollbild-App wie ein Spiel oder Video im Vordergrund ist.</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">Verbindung</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">Modell</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">Erweitert</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">API-Schlüssel fehlt</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">Modellname fehlt</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">Lokal</system:String>
 </ResourceDictionary>

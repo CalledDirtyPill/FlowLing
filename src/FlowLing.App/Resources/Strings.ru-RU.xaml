@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">Сравнить</system:String>
     <system:String x:Key="Compare.Copy">Копировать</system:String>
     <system:String x:Key="Compare.Retry">Повторить</system:String>
+    <system:String x:Key="Header.Mode.On">Режим перевода включён</system:String>
+    <system:String x:Key="Header.Mode.Off">Режим перевода выключен</system:String>
+    <system:String x:Key="MainPanel.CharCount">Символов: {0}</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">Запускается в области уведомлений после входа в Windows.</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">Если выделенный текст не удаётся прочитать, FlowLing отправляет Ctrl+C и затем восстанавливает буфер обмена.</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">При повторном наведении на тот же текст результат показывается без нового запроса к модели.</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">Другие языки переводятся на основной; текст на основном языке — на дополнительный.</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">Показывать шар при запуске FlowLing.</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">Скрывать шар, пока на переднем плане полноэкранное приложение, например игра или видео.</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">Подключение</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">Модель</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">Дополнительно</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">Нет ключа API</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">Нет названия модели</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">Локальная</system:String>
 </ResourceDictionary>

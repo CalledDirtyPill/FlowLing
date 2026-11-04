@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">比較開始</system:String>
     <system:String x:Key="Compare.Copy">コピー</system:String>
     <system:String x:Key="Compare.Retry">再試行</system:String>
+    <system:String x:Key="Header.Mode.On">翻訳モード オン</system:String>
+    <system:String x:Key="Header.Mode.Off">翻訳モード オフ</system:String>
+    <system:String x:Key="MainPanel.CharCount">{0} 文字</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">Windows にサインインした後、タスクトレイで実行します。</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">選択テキストを読み取れない場合は Ctrl+C を送り、終了後にクリップボードを元に戻します。</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">同じテキストに再度ホバーすると、モデルに再要求せずに表示します。</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">他の言語は主言語に翻訳し、主言語のテキストは副言語に翻訳します。</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">FlowLing の起動時にボールを表示します。</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">ゲームや動画などの全画面アプリが前面にあるときはボールを隠します。</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">接続</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">モデル</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">詳細</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">API キーがありません</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">モデル名がありません</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">ローカル</system:String>
 </ResourceDictionary>

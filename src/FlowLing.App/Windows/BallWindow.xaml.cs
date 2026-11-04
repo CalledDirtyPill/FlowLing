@@ -229,16 +229,33 @@ public partial class BallWindow : Window
         _hasTranslationResult = true;
         _translationPanelContent = presentation.Content;
         // Notice: the quick result was shown although it failed the translation checks (see TranslationOutcome).
-        PopupMetaText.Text = string.Join(" · ", new[]
+        SetPopupMeta(string.Join(" · ", new[]
         {
             presentation.Notice,
             presentation.IsTruncatedPreview ? L("Ball.Meta.LongText") : null
-        }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        }.Where(part => !string.IsNullOrWhiteSpace(part))));
         PopupResultText.Text = presentation.PopupText;
-        ComparisonButton.Visibility = Visibility.Visible;
-        OpenInGuiButton.Visibility = Visibility.Visible;
+        SetPopupActionsVisible(true);
         ShowPanel();
         UpdateOutsideClickMonitor();
+    }
+
+    private void SetPopupMeta(string text)
+    {
+        PopupMetaText.Text = text;
+        PopupMetaChip.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void CopyResultButton_Click(object sender, RoutedEventArgs e) => CopyRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Hints and toasts have no actions; hide the whole action bar instead of leaving it empty.</summary>
+    private void SetPopupActionsVisible(bool visible)
+    {
+        var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        CopyResultButton.Visibility = visibility;
+        ComparisonButton.Visibility = visibility;
+        OpenInGuiButton.Visibility = visibility;
+        PopupActions.Visibility = visibility;
     }
 
     public void ShowHint(string message, BallHintKind hintKind = BallHintKind.Information)
@@ -257,10 +274,9 @@ public partial class BallWindow : Window
         var hintState = GetHintState(hintKind);
         SetBallState(hintState);
         _hasTranslationResult = false;
-        PopupMetaText.Text = "";
+        SetPopupMeta("");
         PopupResultText.Text = message;
-        ComparisonButton.Visibility = Visibility.Collapsed;
-        OpenInGuiButton.Visibility = Visibility.Collapsed;
+        SetPopupActionsVisible(false);
         ShowPanel();
         UpdateOutsideClickMonitor();
     }
@@ -269,10 +285,9 @@ public partial class BallWindow : Window
     {
         SetBallState(BallVisualState.Idle);
         _hasTranslationResult = false;
-        PopupMetaText.Text = "";
+        SetPopupMeta("");
         PopupResultText.Text = message;
-        ComparisonButton.Visibility = Visibility.Collapsed;
-        OpenInGuiButton.Visibility = Visibility.Collapsed;
+        SetPopupActionsVisible(false);
         ShowPanel();
         _toastTimer.Stop();
         _toastTimer.Start();

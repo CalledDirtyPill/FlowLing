@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">Confronta</system:String>
     <system:String x:Key="Compare.Copy">Copia</system:String>
     <system:String x:Key="Compare.Retry">Riprova</system:String>
+    <system:String x:Key="Header.Mode.On">Modalità traduzione attiva</system:String>
+    <system:String x:Key="Header.Mode.Off">Modalità traduzione disattivata</system:String>
+    <system:String x:Key="MainPanel.CharCount">{0} caratteri</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">Si avvia nell’area di notifica dopo l’accesso a Windows.</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">Se il testo selezionato non è leggibile, FlowLing invia Ctrl+C e poi ripristina gli appunti.</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">Passando di nuovo sullo stesso testo il risultato appare senza interrogare di nuovo il modello.</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">Le altre lingue vengono tradotte nella lingua principale; il testo già in quella lingua va nella secondaria.</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">Mostra la sfera all’avvio di FlowLing.</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">Nascondi la sfera quando un’app a schermo intero, come un gioco o un video, è in primo piano.</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">Connessione</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">Modello</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">Avanzate</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">Chiave API mancante</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">Nome del modello mancante</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">Locale</system:String>
 </ResourceDictionary>

@@ -198,6 +198,7 @@ public partial class App
 
         _hotkeyService.TranslationModeChanged += (_, active) =>
         {
+            _mainWindow?.SetTranslationModeIndicator(active);
             if (active && _config.Ball.HideInFullscreen && NativeMethods.TryIsForegroundFullscreen())
                 _isBallHiddenForFullscreen = true;
             else if (!active)
@@ -719,6 +720,7 @@ public partial class App
                 _localizationService);
             _mainWindow.SettingsApplying += ApplySettings;
             _mainWindow.Closed += (_, _) => _mainWindow = null;
+            _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);
         }
         _mainWindow.Show();
         _mainWindow.Activate();
@@ -746,6 +748,7 @@ public partial class App
             }
             _mainWindow.SettingsApplying += ApplySettings;
             _mainWindow.Closed += (_, _) => _mainWindow = null;
+            _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);
         }
         ErrorLogger.Trace("OpenMainPanelForComparison: calling Show()...");
         _mainWindow.Show();

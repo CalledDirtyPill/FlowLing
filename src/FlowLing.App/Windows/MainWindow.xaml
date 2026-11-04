@@ -6,33 +6,89 @@
         Width="880" Height="620"
         MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterScreen"
-        Background="#FFF7F7F8"
+        Background="#FFF4F4F6"
         FontFamily="Microsoft YaHei UI, Segoe UI"
         FontSize="13">
     <Window.Resources>
         <localization:EngineDisplayNameConverter x:Key="EngineDisplayNameConverter"/>
-        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F7F7F8"/>
+        <localization:EngineInitialsConverter x:Key="EngineInitialsConverter"/>
+        <localization:EngineStatusBrushConverter x:Key="EngineStatusBrushConverter"/>
+        <localization:EngineStatusTextConverter x:Key="EngineStatusTextConverter"/>
+        <!-- Quiet-tool palette (see the FlowLing UI design canvas). #676772 is the floating ball's colour and
+             the only accent; status colours reuse the ball's low-saturation palette. -->
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F4F6"/>
         <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#F2F3F5"/>
-        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#ECEDEF"/>
-        <SolidColorBrush x:Key="SurfaceActiveBrush" Color="#E5E7EB"/>
-        <SolidColorBrush x:Key="ListItemHoverBrush" Color="#F2F3F5"/>
+        <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#F7F7F9"/>
+        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#EEEEF1"/>
+        <SolidColorBrush x:Key="SurfaceActiveBrush" Color="#E9E9EC"/>
+        <SolidColorBrush x:Key="SegmentTrackBrush" Color="#EBEBEE"/>
+        <SolidColorBrush x:Key="ListItemHoverBrush" Color="#F1F1F4"/>
         <SolidColorBrush x:Key="DropdownBackgroundBrush" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#242428"/>
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#52525B"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#71717A"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#232327"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#55555E"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#6E6E78"/>
         <SolidColorBrush x:Key="TextDisabledBrush" Color="#A1A1AA"/>
-        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E6E7EA"/>
-        <SolidColorBrush x:Key="BorderDefaultBrush" Color="#D8D9DE"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#EEEEF1"/>
+        <SolidColorBrush x:Key="BorderDefaultBrush" Color="#E4E4E8"/>
+        <SolidColorBrush x:Key="InputBorderBrush" Color="#D9DADF"/>
         <SolidColorBrush x:Key="BorderStrongBrush" Color="#C4C6CC"/>
-        <SolidColorBrush x:Key="FocusRingBrush" Color="#B8BAC2"/>
+        <SolidColorBrush x:Key="FocusRingBrush" Color="#9C9CA6"/>
         <SolidColorBrush x:Key="PrimaryBrush" Color="#676772"/>
         <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#5B5B65"/>
         <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#4F4F58"/>
         <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="SuccessBrush" Color="#5F7567"/>
+        <SolidColorBrush x:Key="SuccessTextBrush" Color="#3F5A49"/>
+        <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#EEF3EF"/>
+        <SolidColorBrush x:Key="DangerTextBrush" Color="#8A4B44"/>
+        <SolidColorBrush x:Key="DangerBorderBrush" Color="#E7CFCB"/>
+        <SolidColorBrush x:Key="IdleSurfaceBrush" Color="#F1F1F4"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#D8D9DE"/>
-        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#242428"/>
-        <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#E5E7EB"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#232327"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#E9E9EC"/>
+        <Geometry x:Key="FlowLingPetal">M490 1C430 7 379 48 356 105C342 139 337 175 333 203C326 256 321 274 310 285C302 293 292 295 278 297C244 302 218 316 198 348C178 379 181 412 199 443C215 470 240 492 266 505C278 511 282 512 273 506C263 499 255 490 249 479C244 470 242 461 242 451C241 423 255 401 285 388C296 383 307 380 333 375C346 373 359 370 364 368C389 360 403 349 412 330C416 321 418 316 424 281C428 261 433 246 439 232C457 195 491 164 536 145C589 122 640 126 668 154C676 161 682 170 686 181C691 193 693 205 693 217C693 233 692 237 688 255C687 262 686 269 686 271C686 274 687 271 690 261C701 225 702 198 696 169C688 127 662 81 630 50C606 25 575 8 541 2C530 0 500 0 490 1Z</Geometry>
+
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+
+        <Style x:Key="CardHeader" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="MinHeight" Value="52"/>
+        </Style>
+
+        <Style x:Key="CardFooter" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="0,1,0,0"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="MinHeight" Value="52"/>
+        </Style>
+
+        <Style x:Key="SettingRowTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <Style x:Key="SettingRowDescription" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <Style x:Key="GroupHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Margin" Value="2,0,0,8"/>
+        </Style>
 
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -54,8 +110,8 @@
 
         <Style TargetType="TextBox">
             <Setter Property="SelectionBrush" Value="#FFD8D9DE"/>
-            <Setter Property="SelectionTextBrush" Value="#FF242428"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+            <Setter Property="SelectionTextBrush" Value="#FF232327"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
@@ -69,10 +125,11 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 SnapsToDevicePixels="True">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Margin="{TemplateBinding Padding}"/>
+                            <!-- TextBoxBase already applies Padding to the text view; binding it here as well
+                                 doubled the inset and made text boxes taller than combo boxes. -->
+                            <ScrollViewer x:Name="PART_ContentHost"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -95,7 +152,7 @@
             <Setter Property="Height" Value="32"/>
             <Setter Property="Padding" Value="8,4"/>
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
@@ -116,7 +173,7 @@
                                                 Background="{TemplateBinding Background}"
                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="6"
+                                                CornerRadius="7"
                                                 SnapsToDevicePixels="True">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -169,7 +226,7 @@
                                         Background="{StaticResource DropdownBackgroundBrush}"
                                         BorderBrush="{StaticResource BorderDefaultBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8"
+                                        CornerRadius="10"
                                         Padding="4"
                                         SnapsToDevicePixels="True">
                                     <Border.Effect>
@@ -233,7 +290,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 Padding="{TemplateBinding Padding}"
                                 SnapsToDevicePixels="True">
                             <ContentPresenter x:Name="ContentPresenter"
@@ -273,9 +330,9 @@
         </Style>
 
         <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource SurfaceSubtleBrush}"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
@@ -332,17 +389,17 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Border x:Name="SwitchTrack"
-                                    Width="34"
-                                    Height="18"
+                                    Width="36"
+                                    Height="20"
                                     HorizontalAlignment="Left"
-                                    CornerRadius="9"
-                                    Background="{StaticResource SurfaceActiveBrush}"
-                                    BorderBrush="{StaticResource BorderDefaultBrush}"
+                                    CornerRadius="10"
+                                    Background="{StaticResource InputBorderBrush}"
+                                    BorderBrush="{StaticResource InputBorderBrush}"
                                     BorderThickness="1">
                                 <Ellipse x:Name="SwitchThumb"
                                          Width="14"
                                          Height="14"
-                                         Margin="1"
+                                         Margin="2"
                                          HorizontalAlignment="Left"
                                          Fill="{StaticResource SurfaceBrush}"/>
                             </Border>
@@ -370,31 +427,37 @@
             </Setter>
         </Style>
 
+        <!-- Top-level navigation: a segmented control inside the header bar (see WorkbenchTabControl). -->
         <Style x:Key="WorkbenchTabItem" TargetType="TabItem">
-            <Setter Property="Padding" Value="18,9"/>
-            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="Padding" Value="16,5"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
                         <Border x:Name="TabBorder"
+                                Cursor="Hand"
+                                Margin="1,0"
                                 Padding="{TemplateBinding Padding}"
+                                CornerRadius="7"
                                 Background="Transparent"
                                 BorderBrush="Transparent"
-                                BorderThickness="0,0,0,2">
-                            <ContentPresenter ContentSource="Header"
+                                BorderThickness="1"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter x:Name="HeaderPresenter"
+                                              ContentSource="Header"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                                <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -402,20 +465,140 @@
             </Setter>
         </Style>
 
+        <Style x:Key="WorkbenchTabControl" TargetType="TabControl">
+            <Setter Property="Background" Value="{StaticResource AppBackgroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Background="{StaticResource SurfaceBrush}"
+                                    BorderBrush="{StaticResource BorderDefaultBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Height="52"
+                                    Padding="16,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Viewbox Width="22" Height="22">
+                                            <Canvas Width="954" Height="954">
+                                                <Canvas.RenderTransform>
+                                                    <TranslateTransform X="27.827" Y="109.156"/>
+                                                </Canvas.RenderTransform>
+                                                <Path Fill="{StaticResource PrimaryBrush}" Data="{StaticResource FlowLingPetal}"/>
+                                                <Path Fill="{StaticResource PrimaryBrush}" Data="{StaticResource FlowLingPetal}">
+                                                    <Path.RenderTransform>
+                                                        <RotateTransform Angle="120" CenterX="469.483" CenterY="406.536"/>
+                                                    </Path.RenderTransform>
+                                                </Path>
+                                                <Path Fill="{StaticResource PrimaryBrush}" Data="{StaticResource FlowLingPetal}">
+                                                    <Path.RenderTransform>
+                                                        <RotateTransform Angle="240" CenterX="469.483" CenterY="406.536"/>
+                                                    </Path.RenderTransform>
+                                                </Path>
+                                            </Canvas>
+                                        </Viewbox>
+                                        <TextBlock Text="FlowLing"
+                                                   Margin="8,0,0,0"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Margin="20,0,0,0"
+                                            Padding="3"
+                                            CornerRadius="9"
+                                            Background="{StaticResource SegmentTrackBrush}"
+                                            VerticalAlignment="Center">
+                                        <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
+                                    </Border>
+                                    <Border x:Name="TranslationModePill"
+                                            Grid.Column="3"
+                                            Height="28"
+                                            Padding="10,0"
+                                            CornerRadius="14"
+                                            VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource IdleSurfaceBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsTranslationModeOn, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource SuccessSurfaceBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse Width="7" Height="7" VerticalAlignment="Center">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="{StaticResource TextDisabledBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsTranslationModeOn, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <TextBlock Margin="8,0,0,0"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding TranslationModeLabel, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsTranslationModeOn, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Margin="8,0,0,0"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding TranslationModeHotkey, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost"
+                                              Grid.Row="1"
+                                              ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="SettingsTabItem" TargetType="TabItem">
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="MinWidth" Value="118"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Height" Value="36"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
                         <Border x:Name="TabBorder"
-                                Margin="6,3"
+                                Cursor="Hand"
+                                Margin="0,1"
                                 Padding="{TemplateBinding Padding}"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 Background="Transparent">
-                            <ContentPresenter ContentSource="Header"
+                            <ContentPresenter x:Name="HeaderPresenter"
+                                              ContentSource="Header"
                                               HorizontalAlignment="Left"
                                               VerticalAlignment="Center"/>
                         </Border>
@@ -427,7 +610,123 @@
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="TabBorder" Property="Background" Value="{StaticResource SurfaceActiveBrush}"/>
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SettingsTabControl" TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="168"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border BorderBrush="{StaticResource BorderDefaultBrush}"
+                                    BorderThickness="0,0,1,0"
+                                    Padding="10,16">
+                                <StackPanel IsItemsHost="True"/>
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost"
+                                              Grid.Column="1"
+                                              ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One setting: title and explanation on the left, the control on the right. -->
+        <Style x:Key="SettingRow" TargetType="Grid">
+            <Setter Property="Margin" Value="16,12"/>
+        </Style>
+
+        <Style x:Key="RowDivider" TargetType="Border">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Background" Value="{StaticResource BorderSubtleBrush}"/>
+        </Style>
+
+        <Style x:Key="SubtleExpander" TargetType="Expander">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                              Cursor="Hand">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border Background="Transparent" Padding="16,11">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path x:Name="Chevron"
+                                                          Width="8" Height="8"
+                                                          Stretch="Uniform"
+                                                          Data="M 0 0 L 4 4 L 0 8"
+                                                          Stroke="{StaticResource TextMutedBrush}"
+                                                          StrokeThickness="1.4"
+                                                          VerticalAlignment="Center"
+                                                          RenderTransformOrigin="0.5,0.5">
+                                                        <Path.RenderTransform>
+                                                            <RotateTransform x:Name="ChevronRotation" Angle="0"/>
+                                                        </Path.RenderTransform>
+                                                    </Path>
+                                                    <ContentPresenter Margin="10,0,0,0"
+                                                                      VerticalAlignment="Center"
+                                                                      Content="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Chevron" Property="RenderTransform">
+                                                        <Setter.Value>
+                                                            <RotateTransform Angle="90"/>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed" Margin="16,0,16,14"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="EngineListItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource ListItemHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -437,149 +736,200 @@
     </Window.Resources>
 
         <TabControl x:Name="RootTabs"
-                    Background="{StaticResource AppBackgroundBrush}"
-                    BorderThickness="0">
+                    Style="{StaticResource WorkbenchTabControl}">
             <TabItem Header="{DynamicResource MainPanel.Tab.Translate}" Style="{StaticResource WorkbenchTabItem}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto" MinHeight="32"/>
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                <Grid Margin="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0"
-                                Background="{StaticResource AppBackgroundBrush}"
-                                BorderBrush="{StaticResource BorderDefaultBrush}"
-                                BorderThickness="0,0,1,0"
-                                Padding="16">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
+                    <Border Style="{StaticResource CardBorder}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Border Style="{StaticResource CardHeader}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource MainPanel.Source}"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="ContextSelector"
+                                              Grid.Column="2"
+                                              MinWidth="92"
+                                              Height="30"
+                                              FontSize="12"
+                                              ToolTip="{DynamicResource MainPanel.Context}">
+                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.General}" Tag=""/>
+                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Technical}" Tag="技术文档"/>
+                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Academic}" Tag="学术论文"/>
+                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Medical}" Tag="医学"/>
+                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Legal}" Tag="法律"/>
+                                    </ComboBox>
+                                    <ComboBox x:Name="EngineSelector"
+                                              Grid.Column="3"
+                                              MinWidth="120"
+                                              MaxWidth="200"
+                                              Height="30"
+                                              FontSize="12"
+                                              Margin="8,0,0,0"
+                                              ToolTip="{DynamicResource MainPanel.EngineForRequest}"/>
+                                </Grid>
+                            </Border>
 
-                                <StackPanel Grid.Row="0">
-                                    <TextBlock Text="{DynamicResource MainPanel.Source}" Style="{StaticResource SectionTitleText}"/>
-                                    <Grid Margin="0,0,0,10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                            <TextBlock Text="{DynamicResource MainPanel.Context}" Style="{StaticResource LabelText}"/>
-                                            <ComboBox x:Name="ContextSelector">
-                                                <ComboBoxItem Content="{DynamicResource MainPanel.Context.General}" Tag=""/>
-                                                <ComboBoxItem Content="{DynamicResource MainPanel.Context.Technical}" Tag="技术文档"/>
-                                                <ComboBoxItem Content="{DynamicResource MainPanel.Context.Academic}" Tag="学术论文"/>
-                                                <ComboBoxItem Content="{DynamicResource MainPanel.Context.Medical}" Tag="医学"/>
-                                                <ComboBoxItem Content="{DynamicResource MainPanel.Context.Legal}" Tag="法律"/>
-                                            </ComboBox>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                                            <TextBlock Text="{DynamicResource MainPanel.EngineForRequest}" Style="{StaticResource LabelText}"/>
-                                            <ComboBox x:Name="EngineSelector"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
+                            <TextBox x:Name="InputTextBox"
+                                     Grid.Row="1"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     Padding="12,10"
+                                     FontSize="14"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     TextChanged="InputTextBox_TextChanged"
+                                     PreviewKeyDown="InputTextBox_PreviewKeyDown"/>
 
-                                <TextBox x:Name="InputTextBox"
-                                         Grid.Row="1"
-                                         MinHeight="260"
-                                         TextWrapping="Wrap"
-                                         AcceptsReturn="True"
-                                         VerticalScrollBarVisibility="Auto"
-                                         HorizontalScrollBarVisibility="Disabled"/>
-
-                                <WrapPanel Grid.Row="2"
-                                           Orientation="Horizontal"
-                                           HorizontalAlignment="Right"
-                                           Margin="0,12,0,0">
-                                    <Button x:Name="ClearButton"
-                                            Content="{DynamicResource MainPanel.Clear}"
-                                            MinWidth="76"
-                                            Style="{StaticResource SecondaryButton}"
-                                            Click="ClearButton_Click"/>
-                                    <Button x:Name="TranslateButton"
-                                            Content="{DynamicResource MainPanel.Translate}"
-                                            MinWidth="92"
-                                            Margin="8,0,0,0"
-                                            Style="{StaticResource PrimaryButton}"
-                                            Click="TranslateButton_Click"/>
-                                </WrapPanel>
-                            </Grid>
-                        </Border>
-
-                        <Border Grid.Column="1"
-                                Background="{StaticResource AppBackgroundBrush}"
-                                Padding="16">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Border Grid.Row="2" Style="{StaticResource CardFooter}">
+                                <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource MainPanel.Output}" Style="{StaticResource SectionTitleText}"/>
-                                    <Button x:Name="CopyOutputButton"
+                                    <TextBlock x:Name="InputCharCountText"
+                                               FontSize="12"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <Button x:Name="ClearButton"
                                             Grid.Column="1"
+                                            Content="{DynamicResource MainPanel.Clear}"
+                                            MinWidth="68"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Click="ClearButton_Click"/>
+                                    <Button x:Name="TranslateButton"
+                                            Grid.Column="2"
+                                            MinWidth="92"
+                                            Margin="8,0,0,0"
+                                            ToolTip="Ctrl+Enter"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Click="TranslateButton_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="TranslateButtonText"
+                                                       Text="{DynamicResource MainPanel.Translate}"
+                                                       Foreground="{StaticResource PrimaryTextBrush}"
+                                                       VerticalAlignment="Center"/>
+                                            <Border Margin="8,0,0,0"
+                                                    Padding="5,1"
+                                                    CornerRadius="4"
+                                                    Background="#2EFFFFFF"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="Ctrl ↵"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource PrimaryTextBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Border Style="{StaticResource CardHeader}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource MainPanel.Output}"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                    <Border x:Name="DirectionChip"
+                                            Grid.Column="1"
+                                            Margin="8,0,0,0"
+                                            Height="24"
+                                            Padding="9,0"
+                                            CornerRadius="12"
+                                            Background="{StaticResource IdleSurfaceBrush}"
+                                            Visibility="Collapsed"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="DirectionText"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Button x:Name="CopyOutputButton"
+                                            Grid.Column="3"
                                             Content="{DynamicResource MainPanel.Copy}"
-                                            MinWidth="76"
+                                            MinWidth="68"
                                             IsEnabled="False"
                                             Style="{StaticResource SecondaryButton}"
                                             Click="CopyOutputButton_Click"/>
                                 </Grid>
+                            </Border>
 
-                                <Border Grid.Row="1"
-                                        Background="{StaticResource SurfaceBrush}"
-                                        BorderBrush="{StaticResource BorderDefaultBrush}"
-                                        BorderThickness="1">
-                                    <TextBox x:Name="OutputTextBox"
-                                             IsReadOnly="True"
-                                             BorderThickness="0"
-                                             Background="{StaticResource SurfaceBrush}"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             VerticalScrollBarVisibility="Auto"
-                                             HorizontalScrollBarVisibility="Disabled"/>
-                                </Border>
-                            </Grid>
-                        </Border>
-                    </Grid>
+                            <TextBox x:Name="OutputTextBox"
+                                     Grid.Row="1"
+                                     IsReadOnly="True"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     Padding="12,10"
+                                     FontSize="14"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Disabled"/>
 
-                    <Border Grid.Row="1"
-                            Background="{StaticResource SurfaceBrush}"
-                            BorderBrush="{StaticResource BorderDefaultBrush}"
-                            BorderThickness="0,1,0,0">
-                        <Grid Margin="16,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Ellipse x:Name="StatusDot"
-                                     Width="7"
-                                     Height="7"
-                                     Fill="#FF16803C"
-                                     VerticalAlignment="Center"
-                                     Margin="0,0,8,0"/>
-                            <TextBlock x:Name="StatusText"
-                                       Grid.Column="1"
-                                       Text="{DynamicResource MainPanel.Status.Ready}"
-                                       Foreground="{StaticResource TextMutedBrush}"
-                                       VerticalAlignment="Center"/>
-                            <TextBlock x:Name="TranslationMetaText"
-                                       Grid.Column="2"
-                                       Text=""
-                                       Foreground="{StaticResource TextMutedBrush}"
-                                       VerticalAlignment="Center"/>
+                            <Border Grid.Row="2" Style="{StaticResource CardFooter}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Ellipse x:Name="StatusDot"
+                                             Width="7"
+                                             Height="7"
+                                             Fill="#FF5F7567"
+                                             VerticalAlignment="Center"
+                                             Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="StatusText"
+                                               Grid.Column="1"
+                                               FontSize="12"
+                                               Text="{DynamicResource MainPanel.Status.Ready}"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TranslationMetaText"
+                                               Grid.Column="2"
+                                               Margin="8,0,0,0"
+                                               FontSize="12"
+                                               Text=""
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
                         </Grid>
                     </Border>
                 </Grid>
@@ -636,7 +986,7 @@
                                 Background="{StaticResource SurfaceBrush}"
                                 BorderBrush="{StaticResource BorderDefaultBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="10"
                                 Padding="14"
                                 Margin="0,0,14,0"
                                 SizeChanged="CompareSourcePanel_SizeChanged">
@@ -690,7 +1040,7 @@
                                                 Background="{StaticResource SurfaceBrush}"
                                                 BorderBrush="{StaticResource BorderDefaultBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="8">
+                                                CornerRadius="10">
                                             <Grid>
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="Auto"/>
@@ -764,208 +1114,434 @@
                 <Grid Background="{StaticResource AppBackgroundBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto" MinHeight="48"/>
+                        <RowDefinition Height="Auto" MinHeight="52"/>
                     </Grid.RowDefinitions>
 
                     <TabControl x:Name="SettingsCategoryTabs"
                                 Grid.Row="0"
-                                TabStripPlacement="Left"
-                                Margin="12"
-                                BorderBrush="{StaticResource BorderDefaultBrush}"
-                                Background="{StaticResource SurfaceBrush}">
-                        <TabItem Header="{DynamicResource Settings.General.Tab}" Style="{StaticResource SettingsTabItem}">
+                                Style="{StaticResource SettingsTabControl}">
+                        <TabItem Style="{StaticResource SettingsTabItem}">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 8 5.8 A 2.2 2.2 0 1 1 7.99 5.8 M 8 1.5 V 3.5 M 8 12.5 V 14.5 M 1.5 8 H 3.5 M 12.5 8 H 14.5 M 3.4 3.4 L 4.8 4.8 M 11.2 11.2 L 12.6 12.6 M 3.4 12.6 L 4.8 11.2 M 11.2 4.8 L 12.6 3.4"/>
+                                    <TextBlock Text="{DynamicResource Settings.General.Tab}" Margin="10,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </TabItem.Header>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="18">
-                                    <TextBlock Text="{DynamicResource Settings.General.Title}" Style="{StaticResource SectionTitleText}"/>
-                                    <CheckBox x:Name="LaunchAtStartupBox"
-                                              Content="{DynamicResource Settings.General.LaunchAtStartup}"
-                                              Margin="0,4,0,12"/>
-                                    <CheckBox x:Name="ClipboardFallbackBox"
-                                              Content="{DynamicResource Settings.General.ClipboardFallback}"
-                                              Margin="0,0,0,12"/>
-                                    <CheckBox x:Name="RecentTranslationCacheBox"
-                                              Content="{DynamicResource Settings.General.RecentCache}"
-                                              Margin="0,0,0,18"/>
-                                    <TextBlock Text="{DynamicResource Settings.Hotkey.Label}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="HotkeyBox"
-                                             Width="220"
-                                             HorizontalAlignment="Left"
-                                             IsReadOnly="True"
-                                             Cursor="Hand"
-                                             ToolTip="{DynamicResource Settings.Hotkey.ToolTip}"
-                                             GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
-                                             PreviewMouseLeftButtonDown="HotkeyBox_PreviewMouseLeftButtonDown"
-                                             PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
-                                    <TextBlock x:Name="HotkeyStatusText"
-                                               Margin="0,6,0,14"
-                                               FontSize="12"
-                                               Foreground="{StaticResource TextMutedBrush}"
-                                               Text="{DynamicResource Settings.Hotkey.Hint}"/>
-
+                                <StackPanel Margin="20,18">
+                                    <TextBlock Text="{DynamicResource Settings.General.Title}" Style="{StaticResource GroupHeading}"/>
+                                    <Border Style="{StaticResource CardBorder}">
+                                        <StackPanel>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.General.LaunchAtStartup}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.General.LaunchAtStartup.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="LaunchAtStartupBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.General.LaunchAtStartup}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.General.ClipboardFallback}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.General.ClipboardFallback.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="ClipboardFallbackBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.General.ClipboardFallback}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.General.RecentCache}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.General.RecentCache.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="RecentTranslationCacheBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.General.RecentCache}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.Hotkey.Label}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock x:Name="HotkeyStatusText"
+                                                               Text="{DynamicResource Settings.Hotkey.Hint}"
+                                                               Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <TextBox x:Name="HotkeyBox"
+                                                         Grid.Column="1"
+                                                         Width="150"
+                                                         VerticalAlignment="Center"
+                                                         TextAlignment="Center"
+                                                         FontWeight="SemiBold"
+                                                         IsReadOnly="True"
+                                                         Cursor="Hand"
+                                                         ToolTip="{DynamicResource Settings.Hotkey.ToolTip}"
+                                                         AutomationProperties.Name="{DynamicResource Settings.Hotkey.Label}"
+                                                         GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                                         PreviewMouseLeftButtonDown="HotkeyBox_PreviewMouseLeftButtonDown"
+                                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
 
-                        <TabItem Header="{DynamicResource Settings.Language.Tab}" Style="{StaticResource SettingsTabItem}">
+                        <TabItem Style="{StaticResource SettingsTabItem}">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 2 3.5 H 9 M 5.5 2 V 3.5 M 3.5 3.5 C 4 6.5 6 8.5 8.5 9.5 M 7.5 3.5 C 7 6 5 8.5 2.5 9.5 M 8.5 14 L 11 7.5 L 13.5 14 M 9.4 12 H 12.6"/>
+                                    <TextBlock Text="{DynamicResource Settings.Language.Tab}" Margin="10,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </TabItem.Header>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="18">
-                                    <TextBlock Text="{DynamicResource Settings.Language.Title}" Style="{StaticResource SectionTitleText}"/>
-                                    <TextBlock Text="{DynamicResource Settings.UiLanguage.Label}" Style="{StaticResource LabelText}"/>
-                                    <ComboBox x:Name="UiCultureComboBox"
-                                              Width="220"
-                                              HorizontalAlignment="Left"
-                                              DisplayMemberPath="DisplayName"
-                                              SelectedValuePath="Name"
-                                              SelectionChanged="UiCultureComboBox_SelectionChanged"
-                                              Margin="0,0,0,14"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{DynamicResource Settings.Language.DefaultTarget}" Style="{StaticResource LabelText}"/>
-                                        <TextBlock Text="{DynamicResource Settings.Language.MainLanguageNote}"
-                                                   FontSize="11"
-                                                   Foreground="{StaticResource TextMutedBrush}"
-                                                   Margin="6,1,0,0"/>
-                                    </StackPanel>
-                                    <TextBox x:Name="FirstLanguageBox"
-                                             Width="220"
-                                             HorizontalAlignment="Left"
-                                             Margin="0,0,0,10"
-                                             ToolTip="{DynamicResource Settings.Language.DefaultTarget.ToolTip}"/>
-                                    <TextBlock Text="{DynamicResource Settings.Language.ReverseTarget}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="SecondLanguageBox"
-                                             Width="220"
-                                             HorizontalAlignment="Left"
-                                             ToolTip="{DynamicResource Settings.Language.ReverseTarget.ToolTip}"/>
+                                <StackPanel Margin="20,18">
+                                    <TextBlock Text="{DynamicResource Settings.Language.Title}" Style="{StaticResource GroupHeading}"/>
+                                    <Border Style="{StaticResource CardBorder}">
+                                        <StackPanel>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{DynamicResource Settings.UiLanguage.Label}" Style="{StaticResource SettingRowTitle}" VerticalAlignment="Center"/>
+                                                <ComboBox x:Name="UiCultureComboBox"
+                                                          Grid.Column="1"
+                                                          Width="180"
+                                                          DisplayMemberPath="DisplayName"
+                                                          SelectedValuePath="Name"
+                                                          AutomationProperties.Name="{DynamicResource Settings.UiLanguage.Label}"
+                                                          SelectionChanged="UiCultureComboBox_SelectionChanged"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{DynamicResource Settings.Language.DefaultTarget}" Style="{StaticResource SettingRowTitle}"/>
+                                                        <TextBlock Text="{DynamicResource Settings.Language.MainLanguageNote}"
+                                                                   FontSize="11"
+                                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="6,0,0,0"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{DynamicResource Settings.Language.Direction.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <TextBox x:Name="FirstLanguageBox"
+                                                         Grid.Column="1"
+                                                         Width="180"
+                                                         VerticalAlignment="Center"
+                                                         AutomationProperties.Name="{DynamicResource Settings.Language.DefaultTarget}"
+                                                         ToolTip="{DynamicResource Settings.Language.DefaultTarget.ToolTip}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{DynamicResource Settings.Language.ReverseTarget}" Style="{StaticResource SettingRowTitle}" VerticalAlignment="Center"/>
+                                                <TextBox x:Name="SecondLanguageBox"
+                                                         Grid.Column="1"
+                                                         Width="180"
+                                                         VerticalAlignment="Center"
+                                                         AutomationProperties.Name="{DynamicResource Settings.Language.ReverseTarget}"
+                                                         ToolTip="{DynamicResource Settings.Language.ReverseTarget.ToolTip}"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
 
-                        <TabItem Header="{DynamicResource Settings.Models.Tab}" Style="{StaticResource SettingsTabItem}">
-                            <Grid Margin="18">
+                        <TabItem Style="{StaticResource SettingsTabItem}">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.3"
+                                          Data="M 3.2 3 H 12.8 A 1.2 1.2 0 0 1 14 4.2 V 5.8 A 1.2 1.2 0 0 1 12.8 7 H 3.2 A 1.2 1.2 0 0 1 2 5.8 V 4.2 A 1.2 1.2 0 0 1 3.2 3 Z M 3.2 9 H 12.8 A 1.2 1.2 0 0 1 14 10.2 V 11.8 A 1.2 1.2 0 0 1 12.8 13 H 3.2 A 1.2 1.2 0 0 1 2 11.8 V 10.2 A 1.2 1.2 0 0 1 3.2 9 Z"/>
+                                    <TextBlock Text="{DynamicResource Settings.Models.Tab}" Margin="10,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <Grid Margin="20,16">
+                                <!-- The list only shows names; the configuration form needs the width. -->
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" MinWidth="220"/>
-                                    <ColumnDefinition Width="18"/>
-                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="210"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*" MinWidth="280"/>
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{DynamicResource Settings.Models.Default}" Style="{StaticResource LabelText}"/>
-                                    <ComboBox x:Name="DefaultEngineSelector" Margin="0,0,0,12"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.List}" Style="{StaticResource SectionTitleText}"/>
-                                    <ListBox x:Name="EngineListBox"
-                                             MinHeight="260"
-                                             SelectionChanged="EngineListBox_SelectionChanged">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Converter={StaticResource EngineDisplayNameConverter}}"/>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListBox>
-                                    <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Grid Grid.Column="0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="{DynamicResource Settings.Models.Default}" Style="{StaticResource GroupHeading}"/>
+                                    <ComboBox x:Name="DefaultEngineSelector" Grid.Row="1" Margin="0,0,0,14"/>
+                                    <Grid Grid.Row="2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{DynamicResource Settings.Models.List}" Style="{StaticResource GroupHeading}"/>
+                                        <ListBox x:Name="EngineListBox"
+                                                 Grid.Row="1"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 ItemContainerStyle="{StaticResource EngineListItem}"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 SelectionChanged="EngineListBox_SelectionChanged">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="28" Height="28" CornerRadius="7" Background="#FFECECEF" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Converter={StaticResource EngineInitialsConverter}}"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Converter={StaticResource EngineDisplayNameConverter}}" FontSize="13" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Converter={StaticResource EngineStatusTextConverter}}"
+                                                                       FontSize="11"
+                                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                                       TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                        <Ellipse Grid.Column="2"
+                                                                 Width="7"
+                                                                 Height="7"
+                                                                 VerticalAlignment="Center"
+                                                                 Fill="{Binding Converter={StaticResource EngineStatusBrushConverter}}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </Grid>
+                                    <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,0">
                                         <Button Content="{DynamicResource Settings.Models.Add}"
                                                 Style="{StaticResource SecondaryButton}"
                                                 Click="AddEngine_Click"/>
                                         <Button x:Name="DeleteEngineButton"
                                                 Content="{DynamicResource Settings.Models.Delete}"
                                                 Margin="8,0,0,0"
+                                                Foreground="{StaticResource DangerTextBrush}"
+                                                BorderBrush="{StaticResource DangerBorderBrush}"
                                                 Style="{StaticResource SecondaryButton}"
                                                 Click="DeleteEngine_Click"/>
                                     </WrapPanel>
-                                </StackPanel>
+                                </Grid>
 
                                 <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-                                <StackPanel>
-                                    <TextBlock Text="{DynamicResource Settings.Models.Configuration}" Style="{StaticResource SectionTitleText}"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.Preset}" Style="{StaticResource LabelText}"/>
-                                    <ComboBox x:Name="EnginePresetSelector"
-                                              Margin="0,0,0,8"
-                                              SelectionChanged="EnginePresetSelector_SelectionChanged"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.Name}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="EngineNameBox" Margin="0,0,0,8"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.Id}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="EngineIdBox" Margin="0,0,0,8"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.Endpoint}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="EngineEndpointBox" FontFamily="Consolas, Cascadia Mono" FontSize="12" Margin="0,0,0,8"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.ApiKey}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="EngineApiKeyBox" FontFamily="Consolas, Cascadia Mono" FontSize="12" Margin="0,0,0,8"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.ModelName}" Style="{StaticResource LabelText}"/>
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <ComboBox x:Name="EngineModelBox"
-                                                  IsEditable="True"
-                                                  IsTextSearchEnabled="False"/>
-                                        <Button x:Name="FetchModelsButton"
-                                                Grid.Column="1"
-                                                Margin="8,0,0,0"
-                                                Content="{DynamicResource Settings.Models.FetchModels}"
-                                                Style="{StaticResource SecondaryButton}"
-                                                Click="FetchModels_Click"/>
-                                    </Grid>
-                                    <CheckBox x:Name="EngineIsLocalBox"
-                                              Content="{DynamicResource Settings.Models.Local}"
-                                              Margin="0,4,0,8"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.ExtraBody}" Style="{StaticResource LabelText}"/>
-                                    <TextBox x:Name="EngineExtraBodyBox"
-                                             FontFamily="Consolas, Cascadia Mono"
-                                             FontSize="12"
-                                             AcceptsReturn="True"
-                                             TextWrapping="Wrap"
-                                             MinHeight="56"
-                                             VerticalScrollBarVisibility="Auto"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.ExtraBody.Hint}"
-                                               TextWrapping="Wrap"
-                                               Foreground="{StaticResource TextMutedBrush}"
-                                               FontSize="12"
-                                               Margin="0,4,0,8"/>
-                                    <WrapPanel Orientation="Horizontal">
-                                        <Button x:Name="TestConnectionButton"
-                                                Content="{DynamicResource Settings.Models.TestConnection}"
-                                                Style="{StaticResource SecondaryButton}"
-                                                Click="TestConnection_Click"/>
-                                    </WrapPanel>
-                                    <TextBlock x:Name="EngineProbeStatusText"
-                                               TextWrapping="Wrap"
-                                               FontSize="12"
-                                               Margin="0,6,0,0"/>
-                                    <TextBlock Text="{DynamicResource Settings.Models.DraftHint}"
-                                               TextWrapping="Wrap"
-                                               Foreground="{StaticResource TextMutedBrush}"
-                                               FontSize="12"
-                                               Margin="0,12,0,0"/>
-                                </StackPanel>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="{DynamicResource Settings.Models.Configuration}"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Margin="2,0,0,12"/>
+                                        <TextBlock Text="{DynamicResource Settings.Models.Section.Connection}" Style="{StaticResource GroupHeading}"/>
+                                        <Border Style="{StaticResource CardBorder}" Padding="16,12,16,14">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="12"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,10">
+                                                    <TextBlock Text="{DynamicResource Settings.Models.Preset}" Style="{StaticResource LabelText}"/>
+                                                    <ComboBox x:Name="EnginePresetSelector"
+                                                              SelectionChanged="EnginePresetSelector_SelectionChanged"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                                                    <TextBlock Text="{DynamicResource Settings.Models.Name}" Style="{StaticResource LabelText}"/>
+                                                    <TextBox x:Name="EngineNameBox"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,10">
+                                                    <TextBlock Text="{DynamicResource Settings.Models.Id}" Style="{StaticResource LabelText}"/>
+                                                    <TextBox x:Name="EngineIdBox"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,0,0,10">
+                                                    <TextBlock Text="{DynamicResource Settings.Models.Endpoint}" Style="{StaticResource LabelText}"/>
+                                                    <TextBox x:Name="EngineEndpointBox" FontFamily="Consolas, Cascadia Mono" FontSize="12"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Row="3" Grid.ColumnSpan="3">
+                                                    <TextBlock Text="{DynamicResource Settings.Models.ApiKey}" Style="{StaticResource LabelText}"/>
+                                                    <TextBox x:Name="EngineApiKeyBox" FontFamily="Consolas, Cascadia Mono" FontSize="12"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBlock Text="{DynamicResource Settings.Models.Section.Model}" Style="{StaticResource GroupHeading}" Margin="2,16,0,8"/>
+                                        <Border Style="{StaticResource CardBorder}" Padding="16,12,16,14">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Settings.Models.ModelName}" Style="{StaticResource LabelText}"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox x:Name="EngineModelBox"
+                                                              IsEditable="True"
+                                                              IsTextSearchEnabled="False"/>
+                                                    <Button x:Name="FetchModelsButton"
+                                                            Grid.Column="1"
+                                                            Margin="8,0,0,0"
+                                                            Content="{DynamicResource Settings.Models.FetchModels}"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            Click="FetchModels_Click"/>
+                                                </Grid>
+                                                <CheckBox x:Name="EngineIsLocalBox"
+                                                          Content="{DynamicResource Settings.Models.Local}"
+                                                          Margin="0,12,0,0"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                                    <Button x:Name="TestConnectionButton"
+                                                            Content="{DynamicResource Settings.Models.TestConnection}"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            Click="TestConnection_Click"/>
+                                                    <TextBlock x:Name="EngineProbeStatusText"
+                                                               Margin="10,0,0,0"
+                                                               MaxWidth="320"
+                                                               TextWrapping="Wrap"
+                                                               FontSize="12"
+                                                               VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Expander Style="{StaticResource SubtleExpander}" Margin="0,16,0,0">
+                                            <Expander.Header>
+                                                <TextBlock Foreground="{StaticResource TextSecondaryBrush}">
+                                                    <Run Text="{DynamicResource Settings.Models.Section.Advanced}"/>
+                                                    <Run Text=" · "/>
+                                                    <Run Text="{DynamicResource Settings.Models.ExtraBody}"/>
+                                                </TextBlock>
+                                            </Expander.Header>
+                                            <StackPanel>
+                                                <TextBox x:Name="EngineExtraBodyBox"
+                                                         FontFamily="Consolas, Cascadia Mono"
+                                                         FontSize="12"
+                                                         AcceptsReturn="True"
+                                                         TextWrapping="Wrap"
+                                                         MinHeight="64"
+                                                         VerticalScrollBarVisibility="Auto"
+                                                         AutomationProperties.Name="{DynamicResource Settings.Models.ExtraBody}"/>
+                                                <TextBlock Text="{DynamicResource Settings.Models.ExtraBody.Hint}"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{StaticResource TextMutedBrush}"
+                                                           FontSize="12"
+                                                           Margin="0,6,0,0"/>
+                                            </StackPanel>
+                                        </Expander>
+
+                                        <TextBlock Text="{DynamicResource Settings.Models.DraftHint}"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                   FontSize="12"
+                                                   Margin="2,12,0,4"/>
+                                    </StackPanel>
                                 </ScrollViewer>
                             </Grid>
                         </TabItem>
 
-                        <TabItem Header="{DynamicResource Settings.Ball.Tab}" Style="{StaticResource SettingsTabItem}">
+                        <TabItem Style="{StaticResource SettingsTabItem}">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.3"
+                                          Data="M 8 2.5 A 5.5 5.5 0 1 1 7.99 2.5 M 8 6.4 A 1.6 1.6 0 1 1 7.99 6.4"/>
+                                    <TextBlock Text="{DynamicResource Settings.Ball.Tab}" Margin="10,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </TabItem.Header>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="18">
-                                    <TextBlock Text="{DynamicResource Settings.Ball.Title}" Style="{StaticResource SectionTitleText}"/>
-                                    <CheckBox x:Name="BallStartEnabledBox"
-                                              Content="{DynamicResource Settings.Ball.StartEnabled}"
-                                              Margin="0,4,0,4"/>
-                                    <CheckBox x:Name="BallHideInFullscreenBox"
-                                              Content="{DynamicResource Settings.Ball.HideInFullscreen}"
-                                              Margin="0,12,0,12"/>
+                                <StackPanel Margin="20,18">
+                                    <TextBlock Text="{DynamicResource Settings.Ball.Title}" Style="{StaticResource GroupHeading}"/>
+                                    <Border Style="{StaticResource CardBorder}">
+                                        <StackPanel>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.Ball.StartEnabled}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.Ball.StartEnabled.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="BallStartEnabledBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.Ball.StartEnabled}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.Ball.HideInFullscreen}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.Ball.HideInFullscreen.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="BallHideInFullscreenBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.Ball.HideInFullscreen}"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>
-
                     </TabControl>
 
                     <Border Grid.Row="1"
                             Background="{StaticResource SurfaceBrush}"
                             BorderBrush="{StaticResource BorderDefaultBrush}"
                             BorderThickness="0,1,0,0">
-                        <Grid Margin="16,0">
+                        <Grid Margin="20,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SettingsStatusText"
                                        Text="{DynamicResource Settings.PendingHint}"
+                                       FontSize="12"
                                        Foreground="{StaticResource TextMutedBrush}"
                                        TextWrapping="Wrap"
                                        VerticalAlignment="Center"/>

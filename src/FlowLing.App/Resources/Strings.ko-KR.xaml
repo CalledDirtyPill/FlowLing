@@ -118,4 +118,19 @@
     <system:String x:Key="Compare.Start">비교 시작</system:String>
     <system:String x:Key="Compare.Copy">복사</system:String>
     <system:String x:Key="Compare.Retry">재시도</system:String>
+    <system:String x:Key="Header.Mode.On">번역 모드 켜짐</system:String>
+    <system:String x:Key="Header.Mode.Off">번역 모드 꺼짐</system:String>
+    <system:String x:Key="MainPanel.CharCount">{0}자</system:String>
+    <system:String x:Key="Settings.General.LaunchAtStartup.Desc">Windows에 로그인하면 트레이에서 실행됩니다.</system:String>
+    <system:String x:Key="Settings.General.ClipboardFallback.Desc">선택한 텍스트를 읽지 못하면 Ctrl+C를 보내고, 끝나면 클립보드를 원래대로 복원합니다.</system:String>
+    <system:String x:Key="Settings.General.RecentCache.Desc">같은 텍스트에 다시 마우스를 올리면 모델에 다시 요청하지 않고 표시합니다.</system:String>
+    <system:String x:Key="Settings.Language.Direction.Desc">다른 언어는 기본 언어로, 이미 기본 언어인 텍스트는 보조 언어로 번역합니다.</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled.Desc">FlowLing을 시작할 때 볼을 표시합니다.</system:String>
+    <system:String x:Key="Settings.Ball.HideInFullscreen.Desc">게임이나 동영상 같은 전체 화면 앱이 앞에 있으면 볼을 숨깁니다.</system:String>
+    <system:String x:Key="Settings.Models.Section.Connection">연결</system:String>
+    <system:String x:Key="Settings.Models.Section.Model">모델</system:String>
+    <system:String x:Key="Settings.Models.Section.Advanced">고급</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingKey">API 키 없음</system:String>
+    <system:String x:Key="Settings.Models.Status.MissingModel">모델 이름 없음</system:String>
+    <system:String x:Key="Settings.Models.Status.Local">로컬</system:String>
 </ResourceDictionary>
