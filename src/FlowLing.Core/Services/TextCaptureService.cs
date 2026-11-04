@@ -9,11 +9,10 @@ using FlowLing.Core.Models;
 
 namespace FlowLing.Core.Services;
 
-public class TextCaptureService
+public partial class TextCaptureService
 {
     internal static readonly object ClipboardStaLock = new();
     internal static StaThreadExecutor _clipboardSta = new("FlowLing Clipboard STA");
-    internal static StaThreadExecutor _clipboardRestoreSta = new("FlowLing Clipboard Restore STA");
     private static readonly object ScanCodePreferredLock = new();
     private static readonly HashSet<string> _scanCodePreferredProcesses = new(StringComparer.OrdinalIgnoreCase);
     internal static readonly UiaWorkerPool UiaWorkers = new();
@@ -24,7 +23,7 @@ public class TextCaptureService
     private readonly int _uiaDeepTimeoutMs;
     private const int ClipboardPollIntervalMs = 20;
     private const int ClipboardOperationRetryCount = 8;
-    private const int ClipboardRestoreRetryCount = 2;
+    private const int ClipboardRestoreRetryCount = 20;
     private const int ClipboardOperationRetryDelayMs = 25;
     private const int SendInputKeyHoldMs = 20;
     private const int MinimumClipboardTimeoutMs = 1000;
@@ -349,7 +348,6 @@ public class TextCaptureService
         UiaRouteHints.Dispose();
         UiaWorkers.Dispose();
         _clipboardSta.Dispose();
-        _clipboardRestoreSta.Dispose();
     }
 
     private static IntPtr _ourHwnd = IntPtr.Zero;
@@ -1119,251 +1117,6 @@ public class TextCaptureService
         }
     }
 
-    private static CaptureProbeResult GetSelectedTextViaClipboardResultOnCurrentThread(
-        int waitTimeoutMs,
-        ClipboardProbeProgress? progress = null,
-        bool preferScanCodeFirst = false)
-    {
-        progress ??= new ClipboardProbeProgress();
-        var totalStopwatch = Stopwatch.StartNew();
-        var timings = new Dictionary<string, long>();
-        ClipboardSnapshot previousClipboard = ClipboardSnapshot.Empty;
-        var sentinel = $"__FlowLingClipboardProbe_{Guid.NewGuid():N}__";
-        uint sentinelClipboardSequence = 0;
-
-        try
-        {
-            var stage = Stopwatch.StartNew();
-            try
-            {
-                progress.StartStage("SavePreviousClipboard");
-                previousClipboard = RetryClipboardOperation(CreateClipboardSnapshot);
-            }
-            catch (Exception ex)
-            {
-                stage.Stop();
-                timings["SavePreviousClipboard"] = stage.ElapsedMilliseconds;
-                progress.CompleteStage("SavePreviousClipboard", stage.ElapsedMilliseconds);
-                return CreateClipboardErrorResult(totalStopwatch, timings, "SavePreviousClipboard", ex);
-            }
-            stage.Stop();
-            timings["SavePreviousClipboard"] = stage.ElapsedMilliseconds;
-            progress.CompleteStage("SavePreviousClipboard", stage.ElapsedMilliseconds);
-
-            stage.Restart();
-            try
-            {
-                progress.StartStage("WriteSentinel");
-                SetClipboardTextWithRetry(sentinel);
-            }
-            catch (Exception ex)
-            {
-                stage.Stop();
-                timings["WriteSentinel"] = stage.ElapsedMilliseconds;
-                progress.CompleteStage("WriteSentinel", stage.ElapsedMilliseconds);
-                return CreateClipboardErrorResult(totalStopwatch, timings, "WriteSentinel", ex);
-            }
-            stage.Stop();
-            timings["WriteSentinel"] = stage.ElapsedMilliseconds;
-            progress.CompleteStage("WriteSentinel", stage.ElapsedMilliseconds);
-            sentinelClipboardSequence = GetClipboardSequenceNumber();
-        }
-        catch (Exception ex)
-        {
-            return CreateClipboardErrorResult(totalStopwatch, timings, "PrepareClipboard", ex);
-        }
-
-        string result = "";
-        string error = "";
-        try
-        {
-            if (!preferScanCodeFirst && (string.IsNullOrEmpty(result) || result == sentinel))
-            {
-                var sendCopyStopwatch = Stopwatch.StartNew();
-                try
-                {
-                    var modifierWaitStopwatch = Stopwatch.StartNew();
-                    progress.StartStage("WaitForModifierKeysReleased");
-                    WaitForModifierKeysReleased(ModifierReleaseWaitMs);
-                    modifierWaitStopwatch.Stop();
-                    timings["WaitForModifierKeysReleased"] = modifierWaitStopwatch.ElapsedMilliseconds;
-                    progress.CompleteStage("WaitForModifierKeysReleased", modifierWaitStopwatch.ElapsedMilliseconds);
-
-                    progress.StartStage("SendCopyCommand");
-                    SendCopyCommand();
-                }
-                catch (Exception ex)
-                {
-                    error = FormatClipboardError("SendCopyCommand", ex);
-                }
-                sendCopyStopwatch.Stop();
-                timings["SendCopyCommand"] = sendCopyStopwatch.ElapsedMilliseconds;
-                progress.CompleteStage("SendCopyCommand", sendCopyStopwatch.ElapsedMilliseconds);
-
-                var waitStopwatch = Stopwatch.StartNew();
-                progress.StartStage("WaitForClipboard");
-                var clipboardChanged = TryWaitForClipboardSequenceChange(
-                    sentinelClipboardSequence,
-                    waitTimeoutMs,
-                    out var currentClipboardSequence);
-                waitStopwatch.Stop();
-                timings["WaitForClipboard"] = waitStopwatch.ElapsedMilliseconds;
-                progress.CompleteStage("WaitForClipboard", waitStopwatch.ElapsedMilliseconds);
-                if (clipboardChanged)
-                {
-                    sentinelClipboardSequence = currentClipboardSequence;
-                    progress.StartStage("ReadClipboardAfterChange");
-                    if (TryGetClipboardText(out var clipboardText, out var clipboardError))
-                        result = clipboardText;
-                    else if (!string.IsNullOrWhiteSpace(clipboardError))
-                        error = FormatClipboardError("ReadClipboardAfterChange", clipboardError);
-                    progress.CompleteStage("ReadClipboardAfterChange", 0);
-                }
-
-                if (string.IsNullOrEmpty(result) || result == sentinel)
-                {
-                    var sendScanCodeCopyStopwatch = Stopwatch.StartNew();
-                    try
-                    {
-                        progress.StartStage("SendCopyScanCodeCommand");
-                        SendCopyScanCodeCommand();
-                    }
-                    catch (Exception ex)
-                    {
-                        error = FormatClipboardError("SendCopyScanCodeCommand", ex);
-                    }
-                    sendScanCodeCopyStopwatch.Stop();
-                    timings["SendCopyScanCodeCommand"] = sendScanCodeCopyStopwatch.ElapsedMilliseconds;
-                    progress.CompleteStage("SendCopyScanCodeCommand", sendScanCodeCopyStopwatch.ElapsedMilliseconds);
-
-                    var scanCodeWaitStopwatch = Stopwatch.StartNew();
-                    progress.StartStage("WaitForClipboardAfterScanCode");
-                    clipboardChanged = TryWaitForClipboardSequenceChange(
-                        sentinelClipboardSequence,
-                        waitTimeoutMs,
-                        out currentClipboardSequence);
-                    scanCodeWaitStopwatch.Stop();
-                    timings["WaitForClipboardAfterScanCode"] = scanCodeWaitStopwatch.ElapsedMilliseconds;
-                    progress.CompleteStage("WaitForClipboardAfterScanCode", scanCodeWaitStopwatch.ElapsedMilliseconds);
-                    if (clipboardChanged)
-                    {
-                        sentinelClipboardSequence = currentClipboardSequence;
-                        if (waitStopwatch.ElapsedMilliseconds >= waitTimeoutMs &&
-                            scanCodeWaitStopwatch.ElapsedMilliseconds < 100)
-                        {
-                            RecordScanCodePreferredForegroundProcess();
-                            timings["ScanCodePreferredLearned"] = 1;
-                        }
-                        progress.StartStage("ReadClipboardAfterScanCode");
-                        if (TryGetClipboardText(out var scanCodeClipboardText, out var scanCodeClipboardError))
-                            result = scanCodeClipboardText;
-                        else if (!string.IsNullOrWhiteSpace(scanCodeClipboardError))
-                            error = FormatClipboardError("ReadClipboardAfterScanCode", scanCodeClipboardError);
-                        progress.CompleteStage("ReadClipboardAfterScanCode", 0);
-                    }
-                }
-            }
-
-            if (preferScanCodeFirst && (string.IsNullOrEmpty(result) || result == sentinel))
-            {
-                timings["ScanCodePreferred"] = 1;
-                var sendScanCodeCopyStopwatch = Stopwatch.StartNew();
-                try
-                {
-                    progress.StartStage("SendCopyScanCodeCommand");
-                    SendCopyScanCodeCommand();
-                }
-                catch (Exception ex)
-                {
-                    error = FormatClipboardError("SendCopyScanCodeCommand", ex);
-                }
-                sendScanCodeCopyStopwatch.Stop();
-                timings["SendCopyScanCodeCommand"] = sendScanCodeCopyStopwatch.ElapsedMilliseconds;
-                progress.CompleteStage("SendCopyScanCodeCommand", sendScanCodeCopyStopwatch.ElapsedMilliseconds);
-
-                var scanCodeWaitStopwatch = Stopwatch.StartNew();
-                progress.StartStage("WaitForClipboardAfterScanCode");
-                var clipboardChanged = TryWaitForClipboardSequenceChange(
-                    sentinelClipboardSequence,
-                    waitTimeoutMs,
-                    out var currentClipboardSequence);
-                scanCodeWaitStopwatch.Stop();
-                timings["WaitForClipboardAfterScanCode"] = scanCodeWaitStopwatch.ElapsedMilliseconds;
-                progress.CompleteStage("WaitForClipboardAfterScanCode", scanCodeWaitStopwatch.ElapsedMilliseconds);
-                if (clipboardChanged)
-                {
-                    sentinelClipboardSequence = currentClipboardSequence;
-                    progress.StartStage("ReadClipboardAfterScanCode");
-                    if (TryGetClipboardText(out var scanCodeClipboardText, out var scanCodeClipboardError))
-                        result = scanCodeClipboardText;
-                    else if (!string.IsNullOrWhiteSpace(scanCodeClipboardError))
-                        error = FormatClipboardError("ReadClipboardAfterScanCode", scanCodeClipboardError);
-                    progress.CompleteStage("ReadClipboardAfterScanCode", 0);
-                }
-            }
-
-            var readStopwatch = Stopwatch.StartNew();
-            if (string.IsNullOrEmpty(result) || result == sentinel)
-            {
-                progress.StartStage("WaitForLateClipboard");
-                var clipboardChanged = TryWaitForClipboardSequenceChange(
-                    sentinelClipboardSequence,
-                    LateClipboardGraceMs,
-                    out _);
-                timings["WaitForLateClipboard"] = readStopwatch.ElapsedMilliseconds;
-                progress.CompleteStage("WaitForLateClipboard", readStopwatch.ElapsedMilliseconds);
-                if (clipboardChanged)
-                {
-                    progress.StartStage("ReadLateClipboard");
-                    if (TryGetClipboardText(out var lateClipboardText, out var lateClipboardError))
-                        result = lateClipboardText;
-                    else if (!string.IsNullOrWhiteSpace(lateClipboardError))
-                        error = FormatClipboardError("ReadLateClipboard", lateClipboardError);
-                    progress.CompleteStage("ReadLateClipboard", 0);
-                }
-            }
-
-            readStopwatch.Stop();
-            timings["ReadResult"] = readStopwatch.ElapsedMilliseconds;
-
-            if (string.IsNullOrEmpty(result) || result == sentinel)
-                error = string.IsNullOrWhiteSpace(error)
-                    ? FormatClipboardError("WaitForClipboard", $"timed out after {waitTimeoutMs}ms")
-                    : error;
-            if (preferScanCodeFirst && (string.IsNullOrEmpty(result) || result == sentinel))
-            {
-                ClearScanCodePreferredForegroundProcess();
-                timings["ScanCodePreferredCleared"] = 1;
-            }
-        }
-        catch (Exception ex)
-        {
-            error = FormatClipboardError("WaitForClipboard", ex);
-            if (preferScanCodeFirst)
-            {
-                ClearScanCodePreferredForegroundProcess();
-                timings["ScanCodePreferredCleared"] = 1;
-            }
-        }
-        finally
-        {
-            RestoreClipboardSnapshotBestEffortAsync(previousClipboard);
-        }
-
-        totalStopwatch.Stop();
-        if (result == sentinel)
-            result = "";
-
-        return new CaptureProbeResult
-        {
-            Success = !string.IsNullOrWhiteSpace(result),
-            ElapsedMs = totalStopwatch.ElapsedMilliseconds,
-            Text = result,
-            Error = error,
-            Timings = timings
-        };
-    }
-
     private static CaptureProbeResult CreateClipboardErrorResult(
         Stopwatch totalStopwatch,
         Dictionary<string, long> timings,
@@ -1522,24 +1275,6 @@ public class TextCaptureService
         }
     }
 
-    private static bool TryWaitForClipboardSequenceChange(uint previousSequence, int timeoutMs, out uint currentSequence)
-    {
-        currentSequence = previousSequence;
-        var waitStopwatch = Stopwatch.StartNew();
-        while (waitStopwatch.ElapsedMilliseconds < timeoutMs)
-        {
-            currentSequence = GetClipboardSequenceNumber();
-            if (currentSequence != previousSequence)
-            {
-                return true;
-            }
-
-            Thread.Sleep(ClipboardPollIntervalMs);
-        }
-
-        return false;
-    }
-
     private static void SetClipboardTextWithRetry(string text)
     {
         SetClipboardTextWithRetry(text, ClipboardOperationRetryCount);
@@ -1548,73 +1283,6 @@ public class TextCaptureService
     private static void SetClipboardTextWithRetry(string text, int retryCount)
     {
         RetryClipboardAction(() => System.Windows.Forms.Clipboard.SetText(text), retryCount);
-    }
-
-    private static void SetClipboardDataWithRetry(System.Windows.Forms.IDataObject data)
-    {
-        RetryClipboardOperation(() =>
-        {
-            System.Windows.Forms.Clipboard.SetDataObject(data, copy: true, retryTimes: 1, retryDelay: ClipboardOperationRetryDelayMs);
-            return true;
-        }, retryCount: 2);
-    }
-
-    private static void RestoreClipboardSnapshotBestEffortAsync(ClipboardSnapshot snapshot)
-    {
-        try
-        {
-            _ = _clipboardRestoreSta.RunAsync(() =>
-            {
-                try
-                {
-                    if (snapshot.HasData)
-                    {
-                        RestoreClipboardSnapshotWithRetry(snapshot, new Dictionary<string, long>());
-                    }
-                    else
-                    {
-                        RetryClipboardAction(System.Windows.Forms.Clipboard.Clear, ClipboardRestoreRetryCount);
-                    }
-                }
-                catch
-                {
-                }
-                return true;
-            });
-        }
-        catch
-        {
-        }
-    }
-
-    private static void RestoreClipboardSnapshotWithRetry(
-        ClipboardSnapshot snapshot,
-        Dictionary<string, long> timings)
-    {
-        try
-        {
-            if (snapshot.DataObject != null)
-            {
-                SetClipboardDataWithRetry(snapshot.DataObject);
-                return;
-            }
-        }
-        catch
-        {
-            if (string.IsNullOrEmpty(snapshot.Text))
-                throw;
-        }
-
-        var fallbackStopwatch = Stopwatch.StartNew();
-        try
-        {
-            SetClipboardTextWithRetry(snapshot.Text, ClipboardRestoreRetryCount);
-        }
-        finally
-        {
-            fallbackStopwatch.Stop();
-            timings["RestoreClipboardTextFallback"] = fallbackStopwatch.ElapsedMilliseconds;
-        }
     }
 
     private static ClipboardSnapshot CreateClipboardSnapshot()
@@ -1723,13 +1391,13 @@ public class TextCaptureService
         }, retryCount);
     }
 
-    private sealed record ClipboardSnapshot(System.Windows.Forms.DataObject? DataObject, string Text)
+    internal sealed record ClipboardSnapshot(System.Windows.Forms.DataObject? DataObject, string Text)
     {
         public static ClipboardSnapshot Empty { get; } = new(null, "");
         public bool HasData => DataObject != null || !string.IsNullOrEmpty(Text);
     }
 
-    private sealed class ClipboardProbeProgress
+    internal sealed class ClipboardProbeProgress
     {
         private readonly ConcurrentDictionary<string, long> _timings = new(StringComparer.Ordinal);
 

@@ -132,10 +132,11 @@ public class TextCaptureServiceTests
             "src",
             "FlowLing.Core",
             "Services",
-            "TextCaptureService.cs"));
+            "TextCaptureService.cs")) + ReadClipboardCaptureSource();
 
         Assert.Contains("GetClipboardSequenceNumber", source);
-        Assert.Contains("TryWaitForClipboardSequenceChange", source);
+        Assert.Contains("bool WaitForChange(int timeoutMs)", source);
+        Assert.Contains("port.GetSequenceNumber()", source);
         Assert.DoesNotContain("TryWaitForClipboardText", source);
     }
 
@@ -157,35 +158,33 @@ public class TextCaptureServiceTests
     [Fact]
     public void ClipboardFallback_DoesNotBlockCaptureResultOnClipboardRestore()
     {
-        var source = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.Core",
-            "Services",
-            "TextCaptureService.cs"));
+        var source = ReadClipboardCaptureSource();
+        var flow = MethodBlock(source, "internal static CaptureProbeResult CaptureSelectionViaClipboard", "private sealed class SystemClipboardPort");
 
-        Assert.Contains("RestoreClipboardSnapshotBestEffortAsync", source);
-        Assert.DoesNotContain("RestoreClipboardSnapshotWithRetry(previousClipboard, timings);", source);
+        // The capture only schedules the restore; it runs after the caller has its result.
+        Assert.Contains("restoreQueue.Schedule(", flow);
+        Assert.DoesNotContain("port.Restore(", flow);
         Assert.DoesNotContain("ClearClipboardWithRetry();", source);
     }
 
     [Fact]
-    public void ClipboardFallback_ReusesSharedStaForClipboardRestore()
+    public void ClipboardFallback_SerializesRestoreWithTheNextCaptureOnTheClipboardSta()
     {
-        var source = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.Core",
-            "Services",
-            "TextCaptureService.cs"));
+        var source = ReadClipboardCaptureSource();
+        var flow = MethodBlock(source, "internal static CaptureProbeResult CaptureSelectionViaClipboard", "private sealed class SystemClipboardPort");
+        var entry = MethodBlock(source, "private static CaptureProbeResult GetSelectedTextViaClipboardResultOnCurrentThread", "internal static CaptureProbeResult CaptureSelectionViaClipboard");
 
-        var restoreMethod = MethodBlock(source, "RestoreClipboardSnapshotBestEffortAsync", "RestoreClipboardSnapshotWithRetry");
-
-        Assert.Contains("_clipboardRestoreSta", source);
-        Assert.Contains("_clipboardRestoreSta.RunAsync", restoreMethod);
-        Assert.DoesNotContain("new Thread", restoreMethod);
-        Assert.DoesNotContain("FlowLing Clipboard Restore", restoreMethod);
+        Assert.Contains("restoreQueue.Flush();", flow);
+        Assert.True(
+            flow.IndexOf("restoreQueue.Flush();", StringComparison.Ordinal) <
+            flow.IndexOf("port.CreateSnapshot()", StringComparison.Ordinal),
+            "A capture must finish the previous restore before taking its own snapshot.");
+        Assert.Contains("_clipboardSta.RunAsync", entry);
+        Assert.DoesNotContain("new Thread", source[source.IndexOf("internal sealed class ClipboardRestoreQueue", StringComparison.Ordinal)..]);
     }
+
+    private static string ReadClipboardCaptureSource() =>
+        File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "FlowLing.Core", "Services", "TextCaptureService.Clipboard.cs"));
 
     [Fact]
     public void TextCapture_SkipsAllFlowLingOwnedForegroundWindows()
@@ -490,7 +489,7 @@ public class TextCaptureServiceTests
             "src",
             "FlowLing.Core",
             "Services",
-            "TextCaptureService.cs"));
+            "TextCaptureService.cs")) + ReadClipboardCaptureSource();
         var diagnostics = File.ReadAllText(Path.Combine(
             FindRepositoryRoot(),
             "src",
@@ -503,7 +502,8 @@ public class TextCaptureServiceTests
         Assert.Contains("RecordScanCodePreferredForegroundProcess", source);
         Assert.Contains("ClearScanCodePreferredForegroundProcess", source);
         Assert.Contains("WaitForClipboardAfterScanCode", source);
-        Assert.Contains("scanCodeWaitStopwatch.ElapsedMilliseconds < 100", source);
+        Assert.Contains("virtualKeyWait is null && scanCodeWait is { } scanCodeWaitMs", source);
+        Assert.Contains("scanCodeWaitMs < 100", source);
         Assert.Contains("preferScanCodeFirst", source);
         Assert.Contains("GetSelectedTextViaClipboardResult(", diagnostics);
         Assert.Contains("IsScanCodePreferredForegroundProcess()", diagnostics);
@@ -734,11 +734,14 @@ public class TextCaptureServiceTests
             "src",
             "FlowLing.Core",
             "Services",
-            "TextCaptureService.cs"));
+            "TextCaptureService.cs")) + ReadClipboardCaptureSource();
 
         Assert.Contains("WaitForModifierKeysReleased", source);
         Assert.Contains("GetAsyncKeyState", source);
-        Assert.Contains("WaitForModifierKeysReleased", source[..source.IndexOf("SendCopyCommand();", StringComparison.Ordinal)]);
+        var flow = MethodBlock(source, "internal static CaptureProbeResult CaptureSelectionViaClipboard", "private sealed class SystemClipboardPort");
+        Assert.True(
+            flow.IndexOf("port.WaitForModifierKeysReleased", StringComparison.Ordinal) <
+            flow.IndexOf("port.SendCopy,", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1111,7 +1114,7 @@ public class TextCaptureServiceTests
             "src",
             "FlowLing.Core",
             "Services",
-            "TextCaptureService.cs"));
+            "TextCaptureService.cs")) + ReadClipboardCaptureSource();
 
         Assert.Contains("SendCopyScanCodeCommand", source);
         Assert.Contains("SendCopyScanCodeCommand", source[source.IndexOf("WaitForClipboard", StringComparison.Ordinal)..]);

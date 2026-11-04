@@ -347,9 +347,9 @@ internal static class CaptureDiagnostics
             UiaWorkerRequestCount = TextCaptureService.UiaWorkers.RequestCount,
             WorkerProcesses = workerProcesses,
             ClipboardQueueLength = TextCaptureService._clipboardSta.QueueLength,
-            ClipboardRestoreQueueLength = TextCaptureService._clipboardRestoreSta.QueueLength,
+            ClipboardRestoreQueueLength = TextCaptureService.ClipboardRestores.PendingCount,
             ClipboardConsecutiveTimeouts = TextCaptureService._clipboardSta.ConsecutiveTimeouts,
-            ClipboardRestoreConsecutiveTimeouts = TextCaptureService._clipboardRestoreSta.ConsecutiveTimeouts,
+            ClipboardRestoreConsecutiveTimeouts = TextCaptureService.ClipboardRestores.FailureCount,
             HandleTypeCounts = EnumerateHandleTypeCounts(),
             MainProcess = CaptureMainProcessSnapshot(mainProcessSampler)
         };
