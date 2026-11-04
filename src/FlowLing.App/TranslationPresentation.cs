@@ -9,7 +9,8 @@ public sealed record TranslationPresentationDecision(
     bool ShowTranslationInPopup,
     string PopupText,
     TranslationPanelContent Content,
-    bool IsTruncatedPreview = false);
+    bool IsTruncatedPreview = false,
+    string? Notice = null);
 
 public static class TranslationPresentation
 {
@@ -19,7 +20,8 @@ public static class TranslationPresentation
         string originalText,
         string translatedText,
         int textLengthLimit,
-        string engineName)
+        string engineName,
+        string? notice = null)
     {
         var isLong = textLengthLimit > 0 && originalText.Length > textLengthLimit;
         var content = new TranslationPanelContent(originalText, translatedText, engineName);
@@ -32,6 +34,7 @@ public static class TranslationPresentation
             ShowTranslationInPopup: true,
             PopupText: popupText,
             Content: content,
-            IsTruncatedPreview: truncated);
+            IsTruncatedPreview: truncated,
+            Notice: notice);
     }
 }

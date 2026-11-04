@@ -89,6 +89,8 @@
     <system:String x:Key="Settings.PendingHint">Sélectionnez Appliquer pour enregistrer les modifications des paramètres</system:String>
     <system:String x:Key="Settings.Applied">Appliqué</system:String>
     <system:String x:Key="Ball.Meta.LongText">Texte long</system:String>
+    <system:String x:Key="Ball.Meta.AlreadyTarget">Traduction peut-être inutile</system:String>
+    <system:String x:Key="Ball.Meta.Unverified">Peut-être partiellement non traduit</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">Ouvrir le panneau principal</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">Copier la traduction rapide</system:String>
     <system:String x:Key="Ball.Menu.RetryQuickTranslation">Exécutez à nouveau la traduction rapide</system:String>

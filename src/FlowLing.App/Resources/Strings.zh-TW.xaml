@@ -89,6 +89,8 @@
     <system:String x:Key="Settings.PendingHint">選擇“應用”以儲存設定更改</system:String>
     <system:String x:Key="Settings.Applied">應用</system:String>
     <system:String x:Key="Ball.Meta.LongText">長文字</system:String>
+    <system:String x:Key="Ball.Meta.AlreadyTarget">原文可能無需翻譯</system:String>
+    <system:String x:Key="Ball.Meta.Unverified">可能未完整翻譯</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">打開主面板</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">複製快譯</system:String>
     <system:String x:Key="Ball.Menu.RetryQuickTranslation">重新快譯</system:String>

@@ -33,6 +33,8 @@ public partial class App
     private string _lastSelectedText = "";
     private string _lastTranslationResult = "";
     private readonly RecentTranslationCache _translationCache = new(TranslationCacheCapacity);
+    // Quick results that were shown despite failing the heuristic checks, so a cache hit keeps its notice.
+    private readonly Dictionary<string, TranslationValidationFailureCode> _unverifiedCachedTranslations = new(StringComparer.Ordinal);
     private readonly SelectionPollingActivityGate _selectionActivityGate = new(
         TimeSpan.FromSeconds(1),
         TimeSpan.FromMilliseconds(80),
@@ -482,8 +484,10 @@ public partial class App
         {
             hoverCancellationToken.ThrowIfCancellationRequested();
             _lastTranslationResult = cachedResult;
+            _unverifiedCachedTranslations.TryGetValue(cacheKey, out var cachedWarning);
             var presentation = TranslationPresentation.Decide(
-                text, cachedResult, _config.TextLengthLimit, engineName);
+                text, cachedResult, _config.TextLengthLimit, engineName,
+                GetResultNotice(new TranslationOutcome(cachedResult, cachedWarning)));
             PostBallUi(() =>
             {
                 if (!hoverCancellationToken.IsCancellationRequested)
@@ -504,16 +508,21 @@ public partial class App
                     ? L("Ball.Hint.LongProcessing")
                     : L("Ball.Hint.Translating"),
                 BallHintKind.Translating);
-            var translated = await _translateService.Translate(translationRequest, ct);
+            var outcome = await _translateService.TranslateWithOutcome(translationRequest, ct, allowUnverified: true);
+            var translated = outcome.Text;
             ct.ThrowIfCancellationRequested();
 
             if (requestGeneration != _selectionGeneration || text != _lastSelectedText)
                 return null;
 
             AddCachedTranslation(cacheKey, translated);
+            if (outcome.IsUnverified)
+                _unverifiedCachedTranslations[cacheKey] = outcome.Warning;
+            else
+                _unverifiedCachedTranslations.Remove(cacheKey);
             _lastTranslationResult = translated;
             var presentation = TranslationPresentation.Decide(
-                text, translated, _config.TextLengthLimit, engineName);
+                text, translated, _config.TextLengthLimit, engineName, GetResultNotice(outcome));
 
             PostBallUi(() =>
             {
@@ -540,6 +549,16 @@ public partial class App
                 BallHintKind.Error));
             return null;
         }
+    }
+
+    private string? GetResultNotice(TranslationOutcome outcome)
+    {
+        if (!outcome.IsUnverified)
+            return null;
+
+        return outcome.LooksAlreadyTranslated
+            ? L("Ball.Meta.AlreadyTarget")
+            : L("Ball.Meta.Unverified");
     }
 
     private bool IsDefaultEngineReady()
@@ -652,6 +671,7 @@ public partial class App
     private void ClearTranslationCache()
     {
         _translationCache.Clear();
+        _unverifiedCachedTranslations.Clear();
     }
 
     private static string BuildTranslationCacheKey(

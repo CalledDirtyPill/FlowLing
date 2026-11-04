@@ -89,6 +89,8 @@
     <system:String x:Key="Settings.PendingHint">「適用」を選択して設定の変更を保存します</system:String>
     <system:String x:Key="Settings.Applied">適用済み</system:String>
     <system:String x:Key="Ball.Meta.LongText">長文</system:String>
+    <system:String x:Key="Ball.Meta.AlreadyTarget">翻訳不要の可能性</system:String>
+    <system:String x:Key="Ball.Meta.Unverified">一部未翻訳の可能性</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">メインパネルを開く</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">コピー クイック翻訳</system:String>
     <system:String x:Key="Ball.Menu.RetryQuickTranslation">クイック翻訳を再度実行します</system:String>

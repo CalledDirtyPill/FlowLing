@@ -274,6 +274,86 @@ public class TranslateServiceTests
         Assert.Equal("Errors.Translation.InvalidResult", exception.MessageCode);
     }
 
+    private static TranslationRequest MixedQuickRequest(string text) =>
+        new(text, "", "Chinese", "fixed", TargetLanguageCode: "zh", Mode: TranslationMode.Quick);
+
+    [Fact]
+    public async Task TranslateWithOutcome_OptIn_ShowsUnchangedQuickResultWithWarning()
+    {
+        // Mixed-language selection: the model keeps it as is twice; the quick popup shows it instead of an error.
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("这个接口的 rate limit 是多少");
+        engine.Results.Enqueue("这个接口的 rate limit 是多少");
+        service.RegisterEngine(engine);
+
+        var outcome = await service.TranslateWithOutcome(
+            MixedQuickRequest("这个接口的 rate limit 是多少"), CancellationToken.None, allowUnverified: true);
+
+        Assert.Equal("这个接口的 rate limit 是多少", outcome.Text);
+        Assert.True(outcome.IsUnverified);
+        Assert.True(outcome.LooksAlreadyTranslated);
+        Assert.Equal(TranslationValidationFailureCode.UnchangedSource, outcome.Warning);
+        Assert.Equal(0, service.GetMetricsSnapshot().FinalFailureCount);
+    }
+
+    [Fact]
+    public async Task TranslateWithOutcome_OptIn_PrefersTheCorrectedAttempt()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("hello world");
+        engine.Results.Enqueue("hello world!");
+        service.RegisterEngine(engine);
+
+        var outcome = await service.TranslateWithOutcome(
+            MixedQuickRequest("hello world"), CancellationToken.None, allowUnverified: true);
+
+        Assert.Equal("hello world!", outcome.Text);
+        Assert.True(outcome.IsUnverified);
+    }
+
+    [Fact]
+    public async Task TranslateWithOutcome_OptIn_StillRejectsBrokenOutput()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("{\"unexpected\":true}");
+        engine.Results.Enqueue("{\"unexpected\":true}");
+        service.RegisterEngine(engine);
+
+        await Assert.ThrowsAsync<TranslationValidationException>(() =>
+            service.TranslateWithOutcome(MixedQuickRequest("hello world"), CancellationToken.None, allowUnverified: true));
+    }
+
+    [Fact]
+    public async Task Translate_WithoutOptIn_StaysStrictForQuickRequests()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("hello world");
+        engine.Results.Enqueue("hello world");
+        service.RegisterEngine(engine);
+
+        await Assert.ThrowsAsync<TranslationValidationException>(() =>
+            service.Translate(MixedQuickRequest("hello world"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TranslateWithOutcome_ValidTranslation_HasNoWarning()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("你好，世界");
+        service.RegisterEngine(engine);
+
+        var outcome = await service.TranslateWithOutcome(
+            MixedQuickRequest("hello world"), CancellationToken.None, allowUnverified: true);
+
+        Assert.Equal("你好，世界", outcome.Text);
+        Assert.False(outcome.IsUnverified);
+    }
+
     [Fact]
     public async Task Translate_CompactRequest_CorrectionPreservesTaskMetadata()
     {

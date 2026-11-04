@@ -89,6 +89,8 @@
     <system:String x:Key="Settings.PendingHint">설정 변경 사항을 저장하려면 적용을 선택하세요.</system:String>
     <system:String x:Key="Settings.Applied">적용됨</system:String>
     <system:String x:Key="Ball.Meta.LongText">긴 텍스트</system:String>
+    <system:String x:Key="Ball.Meta.AlreadyTarget">번역이 필요 없을 수 있음</system:String>
+    <system:String x:Key="Ball.Meta.Unverified">일부 번역되지 않았을 수 있음</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">메인 패널 열기</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">빠른 번역 복사</system:String>
     <system:String x:Key="Ball.Menu.RetryQuickTranslation">빠른 번역을 다시 실행하세요.</system:String>

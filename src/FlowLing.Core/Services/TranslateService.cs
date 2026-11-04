@@ -110,6 +110,23 @@ public class TranslateService : IDisposable
         CancellationToken ct,
         string? engineId = null)
     {
+        return (await TranslateWithOutcome(request, ct, engineId)).Text;
+    }
+
+    /// <summary>
+    /// Like <see cref="Translate(TranslationRequest, CancellationToken, string?)"/>. With
+    /// <paramref name="allowUnverified"/>, output that only fails the heuristic checks (unchanged, too similar,
+    /// wrong script) after correction is returned with a warning instead of throwing: a selection that is
+    /// mixed-language, already in the target language or code often has no "proper" translation, and for the
+    /// ball's quick popup an error helps less than the model's answer. Callers opt in explicitly; everything
+    /// else (main panel, comparison) stays strict.
+    /// </summary>
+    public async Task<TranslationOutcome> TranslateWithOutcome(
+        TranslationRequest request,
+        CancellationToken ct,
+        string? engineId = null,
+        bool allowUnverified = false)
+    {
         var id = engineId ?? DefaultEngineId;
         if (!_engines.TryGetValue(id, out var engine))
             throw new ArgumentException($"Engine '{id}' is not registered.");
@@ -171,6 +188,26 @@ public class TranslateService : IDisposable
 
             if (!correctedValidation.IsValid)
             {
+                var lenient = allowUnverified
+                    ? ChooseLenientQuickResult(
+                        (correctedParsed, correctedValidation),
+                        (parsed, validation))
+                    : null;
+
+                if (lenient is { } accepted)
+                {
+                    var acceptedOutput = StripWrappingQuotes(accepted.Parsed.Translation, text);
+                    WriteLlmOutputDiagnosticIfEnabled(
+                        engine.ProviderId,
+                        engine.ModelId,
+                        request.Mode,
+                        text,
+                        correctionPrompt,
+                        diagnosticAttempts,
+                        acceptedOutput);
+                    return new TranslationOutcome(acceptedOutput, accepted.Validation.FailureCode);
+                }
+
                 Interlocked.Increment(ref _finalFailureCount);
                 WriteLlmOutputDiagnosticIfEnabled(
                     engine.ProviderId,
@@ -203,7 +240,31 @@ public class TranslateService : IDisposable
             diagnosticAttempts,
             finalOutput);
 
-        return finalOutput;
+        return new TranslationOutcome(finalOutput);
+    }
+
+    /// <summary>Failures that judge the content heuristically, as opposed to missing or broken output.</summary>
+    internal static bool IsSoftValidationFailure(TranslationValidationFailureCode code) => code is
+        TranslationValidationFailureCode.UnchangedSource or
+        TranslationValidationFailureCode.SuspiciouslySimilar or
+        TranslationValidationFailureCode.TargetScriptMissing or
+        TranslationValidationFailureCode.TargetMetadataMismatch;
+
+    /// <summary>Prefers the corrected attempt, falls back to the initial one; null if neither is usable.</summary>
+    private static (StructuredTranslationParseResult Parsed, TranslationValidationResult Validation)? ChooseLenientQuickResult(
+        params (StructuredTranslationParseResult Parsed, TranslationValidationResult Validation)[] attemptsInPreferenceOrder)
+    {
+        foreach (var attempt in attemptsInPreferenceOrder)
+        {
+            if (IsSoftValidationFailure(attempt.Validation.FailureCode) &&
+                attempt.Parsed.ParseKind != StructuredTranslationParseKind.Invalid &&
+                !string.IsNullOrWhiteSpace(attempt.Parsed.Translation))
+            {
+                return attempt;
+            }
+        }
+
+        return null;
     }
 
     public TranslationMetricsSnapshot GetMetricsSnapshot()

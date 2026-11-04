@@ -89,6 +89,8 @@
     <system:String x:Key="Settings.PendingHint">设置改动点击“应用”后生效</system:String>
     <system:String x:Key="Settings.Applied">已应用</system:String>
     <system:String x:Key="Ball.Meta.LongText">长文本</system:String>
+    <system:String x:Key="Ball.Meta.AlreadyTarget">原文可能无需翻译</system:String>
+    <system:String x:Key="Ball.Meta.Unverified">可能未完整翻译</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">打开主面板</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">复制快译</system:String>
     <system:String x:Key="Ball.Menu.RetryQuickTranslation">重新快译</system:String>

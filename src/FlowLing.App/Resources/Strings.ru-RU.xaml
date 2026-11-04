@@ -89,6 +89,8 @@
     <system:String x:Key="Settings.PendingHint">Выберите «Применить», чтобы сохранить изменения настроек.</system:String>
     <system:String x:Key="Settings.Applied">Прикладной</system:String>
     <system:String x:Key="Ball.Meta.LongText">Длинный текст</system:String>
+    <system:String x:Key="Ball.Meta.AlreadyTarget">Возможно, перевод не нужен</system:String>
+    <system:String x:Key="Ball.Meta.Unverified">Возможно, переведено не полностью</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">Открыть главную панель</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">Копировать Быстрый перевод</system:String>
     <system:String x:Key="Ball.Menu.RetryQuickTranslation">Запустите Быстрый перевод еще раз</system:String>

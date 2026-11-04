@@ -228,7 +228,12 @@ public partial class BallWindow : Window
         SetBallState(BallVisualState.PreviewReady);
         _hasTranslationResult = true;
         _translationPanelContent = presentation.Content;
-        PopupMetaText.Text = presentation.IsTruncatedPreview ? L("Ball.Meta.LongText") : "";
+        // Notice: the quick result was shown although it failed the translation checks (see TranslationOutcome).
+        PopupMetaText.Text = string.Join(" · ", new[]
+        {
+            presentation.Notice,
+            presentation.IsTruncatedPreview ? L("Ball.Meta.LongText") : null
+        }.Where(part => !string.IsNullOrWhiteSpace(part)));
         PopupResultText.Text = presentation.PopupText;
         ComparisonButton.Visibility = Visibility.Visible;
         OpenInGuiButton.Visibility = Visibility.Visible;
