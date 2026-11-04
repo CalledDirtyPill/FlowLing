@@ -32,17 +32,7 @@ public class OllamaEngine : ITranslateEngine
 
     public async Task<TranslationEngineResponse> Translate(TranslationRequest request, CancellationToken ct)
     {
-        var mode = request.Mode == TranslationMode.Quick ? "quick" : "fine";
-        var context = string.IsNullOrWhiteSpace(request.ContextCode)
-            ? ""
-            : $"; context={request.ContextCode}";
-        var jsonOpts = new JsonSerializerOptions
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-        var prompt = $"{request.SystemPrompt}\n\n" +
-            $"target={request.TargetLanguageCode}; mode={mode}{context}\n" +
-            $"text={JsonSerializer.Serialize(request.SourceText, jsonOpts)}";
+        var prompt = $"{request.SystemPrompt}\n\n{TranslationProtocol.BuildUserContent(request)}";
 
         var body = CreateRequestBody(_config.Model, prompt, request.MaxOutputTokens ?? 512);
 

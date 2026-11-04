@@ -17,49 +17,6 @@ public class PromptManagerTests
     };
 
     [Fact]
-    public void GetFlowLingPrompt_ReturnsPromptWithSystemHeader()
-    {
-        var pm = new PromptManager(CreateSampleConfig());
-
-        var prompt = pm.GetFlowLingPrompt();
-
-        Assert.Contains("你是 FlowLing", prompt);
-        Assert.Contains("Quick translate prompt", prompt);
-    }
-
-    [Fact]
-    public void GetMainPanelTranslatePrompt_NoContext_ReturnsPromptWithSystemHeader()
-    {
-        var pm = new PromptManager(CreateSampleConfig());
-
-        var prompt = pm.GetMainPanelTranslatePrompt(null);
-
-        Assert.Contains("你是 FlowLing", prompt);
-        Assert.Contains("Main panel translate prompt", prompt);
-    }
-
-    [Fact]
-    public void GetMainPanelTranslatePrompt_WithContextOverride_ReturnsOverrideWithHeader()
-    {
-        var pm = new PromptManager(CreateSampleConfig());
-
-        var prompt = pm.GetMainPanelTranslatePrompt("技术文档");
-
-        Assert.Contains("你是 FlowLing", prompt);
-        Assert.Contains("Technical context prompt", prompt);
-    }
-
-    [Fact]
-    public void GetMainPanelTranslatePrompt_UnknownContext_ReturnsDefaultMainPanelPromptWithHeader()
-    {
-        var pm = new PromptManager(CreateSampleConfig());
-
-        var prompt = pm.GetMainPanelTranslatePrompt("财务");
-
-        Assert.Contains("Main panel translate prompt", prompt);
-    }
-
-    [Fact]
     public void BuildLanguageDirection_EnglishSource_TargetsChinese()
     {
         var pm = new PromptManager(CreateSampleConfig())
@@ -254,34 +211,7 @@ public class PromptManagerTests
     }
 
     [Fact]
-    public void SystemHeader_IsNotUserEditable()
-    {
-        var config = CreateSampleConfig();
-        config.FlowLingPrompt = "Modified user prompt";
-        var pm = new PromptManager(config);
-
-        var prompt = pm.GetFlowLingPrompt();
-
-        Assert.True(prompt.IndexOf("你是 FlowLing", StringComparison.Ordinal) <
-            prompt.IndexOf("Modified user prompt", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void GetFlowLingPrompt_OutputProtocolComesAfterStylePrompt()
-    {
-        var config = CreateSampleConfig();
-        config.FlowLingPrompt = "Reply with plain text only.";
-        var pm = new PromptManager(config);
-
-        var prompt = pm.GetFlowLingPrompt("hello");
-
-        Assert.True(
-            prompt.IndexOf("Reply with plain text only.", StringComparison.Ordinal) <
-            prompt.IndexOf("Return exactly one JSON object", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void CreateQuickTranslationRequest_UsesCompactSingleFieldProtocol()
+    public void CreateQuickTranslationRequest_UsesKindProtocolAndOffersTheOtherLanguage()
     {
         var pm = new PromptManager(CreateSampleConfig())
         {
@@ -292,8 +222,10 @@ public class PromptManagerTests
         var request = pm.CreateQuickTranslationRequest("hello world");
 
         Assert.Equal("zh", request.TargetLanguageCode);
+        Assert.Equal("en", request.AlternateTargetLanguageCode);
         Assert.Equal(TranslationMode.Quick, request.Mode);
-        Assert.Contains("{\"translation\":\"...\"}", request.SystemPrompt);
+        Assert.Contains("\"kind\":\"translation|untranslatable\"", request.SystemPrompt);
+        Assert.Contains("\"text\":\"...\"", request.SystemPrompt);
         Assert.DoesNotContain("sourceLanguage", request.SystemPrompt);
         Assert.DoesNotContain("targetLanguage", request.SystemPrompt);
         Assert.DoesNotContain("USER_PRIMARY_LANGUAGE", request.SystemPrompt);

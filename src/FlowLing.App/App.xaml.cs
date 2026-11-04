@@ -18,7 +18,8 @@ namespace FlowLing.App;
 
 public partial class App
 {
-    private const string TranslationProtocolVersion = "compact-v3";
+    // Bumped with the wire protocol so results cached under an older protocol are not reused.
+    private const string TranslationProtocolVersion = TranslationProtocol.Version;
     private HotkeyService _hotkeyService = null!;
     private TextCaptureService _textCaptureService = null!;
     private TranslateService _translateService = null!;
@@ -33,8 +34,8 @@ public partial class App
     private string _lastSelectedText = "";
     private string _lastTranslationResult = "";
     private readonly RecentTranslationCache _translationCache = new(TranslationCacheCapacity);
-    // Quick results that were shown despite failing the heuristic checks, so a cache hit keeps its notice.
-    private readonly Dictionary<string, TranslationValidationFailureCode> _unverifiedCachedTranslations = new(StringComparer.Ordinal);
+    // Quick results shown with a notice (unverified or declared untranslatable), so a cache hit keeps it.
+    private readonly Dictionary<string, TranslationOutcome> _notedCachedTranslations = new(StringComparer.Ordinal);
     private readonly SelectionPollingActivityGate _selectionActivityGate = new(
         TimeSpan.FromSeconds(1),
         TimeSpan.FromMilliseconds(80),
@@ -484,10 +485,10 @@ public partial class App
         {
             hoverCancellationToken.ThrowIfCancellationRequested();
             _lastTranslationResult = cachedResult;
-            _unverifiedCachedTranslations.TryGetValue(cacheKey, out var cachedWarning);
+            _notedCachedTranslations.TryGetValue(cacheKey, out var cachedOutcome);
             var presentation = TranslationPresentation.Decide(
                 text, cachedResult, _config.TextLengthLimit, engineName,
-                GetResultNotice(new TranslationOutcome(cachedResult, cachedWarning)));
+                GetResultNotice(cachedOutcome ?? new TranslationOutcome(cachedResult)));
             PostBallUi(() =>
             {
                 if (!hoverCancellationToken.IsCancellationRequested)
@@ -516,10 +517,10 @@ public partial class App
                 return null;
 
             AddCachedTranslation(cacheKey, translated);
-            if (outcome.IsUnverified)
-                _unverifiedCachedTranslations[cacheKey] = outcome.Warning;
+            if (GetResultNotice(outcome) is not null)
+                _notedCachedTranslations[cacheKey] = outcome;
             else
-                _unverifiedCachedTranslations.Remove(cacheKey);
+                _notedCachedTranslations.Remove(cacheKey);
             _lastTranslationResult = translated;
             var presentation = TranslationPresentation.Decide(
                 text, translated, _config.TextLengthLimit, engineName, GetResultNotice(outcome));
@@ -553,7 +554,7 @@ public partial class App
 
     private string? GetResultNotice(TranslationOutcome outcome)
     {
-        if (!outcome.IsUnverified)
+        if (!outcome.IsUnverified && outcome.Kind != TranslationResultKind.Untranslatable)
             return null;
 
         return outcome.LooksAlreadyTranslated
@@ -671,7 +672,7 @@ public partial class App
     private void ClearTranslationCache()
     {
         _translationCache.Clear();
-        _unverifiedCachedTranslations.Clear();
+        _notedCachedTranslations.Clear();
     }
 
     private static string BuildTranslationCacheKey(

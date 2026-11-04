@@ -30,17 +30,20 @@ public static class StructuredTranslationOutput
                     StructuredTranslationParseKind.PlainTextFallback);
             }
 
+            // v2 {"kind","target","text"}; v1 {"translation","targetLanguage"} is still accepted.
             if (document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("translation", out var translation) &&
-                translation.ValueKind == JsonValueKind.String)
+                (TryReadString(document.RootElement, "text", out var text) ||
+                 TryReadString(document.RootElement, "translation", out text)))
             {
+                var target = ReadString(document.RootElement, "target");
                 return new StructuredTranslationParseResult(
-                    translation.GetString()?.Trim() ?? "",
+                    text,
                     ReadString(document.RootElement, "sourceLanguage"),
-                    ReadString(document.RootElement, "targetLanguage"),
+                    target.Length > 0 ? target : ReadString(document.RootElement, "targetLanguage"),
                     wasFenced
                         ? StructuredTranslationParseKind.FencedJson
-                        : StructuredTranslationParseKind.StrictJson);
+                        : StructuredTranslationParseKind.StrictJson,
+                    Kind: ParseKind(ReadString(document.RootElement, "kind")));
             }
 
             return StructuredTranslationParseResult.Invalid(parsedAsJson: true);
@@ -59,6 +62,26 @@ public static class StructuredTranslationOutput
             "",
             StructuredTranslationParseKind.PlainTextFallback);
     }
+
+    private static bool TryReadString(JsonElement root, string propertyName, out string value)
+    {
+        if (root.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String)
+        {
+            value = property.GetString()?.Trim() ?? "";
+            return true;
+        }
+
+        value = "";
+        return false;
+    }
+
+    /// <summary>Unknown or missing kinds count as a translation, which keeps the normal validation.</summary>
+    private static TranslationResultKind ParseKind(string kind) =>
+        kind.Trim().ToLowerInvariant() switch
+        {
+            "untranslatable" or "already_target" or "no_translation" or "none" => TranslationResultKind.Untranslatable,
+            _ => TranslationResultKind.Translation
+        };
 
     private static string ReadString(JsonElement root, string propertyName)
     {
@@ -87,6 +110,15 @@ public static class StructuredTranslationOutput
     }
 }
 
+/// <summary>What the model says it returned (protocol v2 "kind").</summary>
+public enum TranslationResultKind
+{
+    Translation,
+
+    /// <summary>Nothing needed translating (code, identifiers, names, numbers); the text is the source.</summary>
+    Untranslatable
+}
+
 public enum StructuredTranslationParseKind
 {
     StrictJson,
@@ -100,7 +132,8 @@ public sealed record StructuredTranslationParseResult(
     string SourceLanguage,
     string TargetLanguage,
     StructuredTranslationParseKind ParseKind,
-    bool InvalidJsonParsed = false)
+    bool InvalidJsonParsed = false,
+    TranslationResultKind Kind = TranslationResultKind.Translation)
 {
     public bool ParsedAsJson =>
         ParseKind is StructuredTranslationParseKind.StrictJson or

@@ -281,6 +281,66 @@ public class ConfigManager
         if (NormalizeLegacyEndpoints(config))
             changed = true;
 
+        if (NormalizeLegacyPrompts(config.Prompts))
+            changed = true;
+
+        return changed;
+    }
+
+    // Defaults shipped by earlier versions. They ask for "ONLY the translation" or Markdown output, which
+    // contradicts the JSON answer the translation protocol requires. Only exact, untouched copies are replaced;
+    // prompts the user edited are kept.
+    private static readonly Dictionary<string, string> LegacyQuickPrompts = new(StringComparer.Ordinal)
+    {
+        ["You are a translator. Translate the following text concisely and accurately. Reply with ONLY the translation, no explanations."] =
+            DefaultQuickPrompt
+    };
+
+    private static readonly Dictionary<string, string> LegacyMainPanelPrompts = new(StringComparer.Ordinal)
+    {
+        ["You are a professional translator. Translate the following text accurately and naturally. Output in Markdown format. When there are multiple valid interpretations for different domains, list them under appropriate headings."] =
+            DefaultMainPanelPrompt
+    };
+
+    private static readonly Dictionary<string, string> LegacyContextPrompts = new(StringComparer.Ordinal)
+    {
+        ["You are a technical translator. Use precise technical terminology appropriate for software and documentation. Output in Markdown."] =
+            "Use precise technical terminology appropriate for software and documentation.",
+        ["You are an academic translator. Use formal academic language. Preserve citation formats. Output in Markdown."] =
+            "Use formal academic language and preserve citation formats.",
+        ["You are a medical translator. Use precise medical terminology. Be especially careful with drug names and dosages. Output in Markdown."] =
+            "Use precise medical terminology and preserve drug names and dosages.",
+        ["You are a legal translator. Use precise legal terminology. Preserve the exact meaning of legal clauses. Output in Markdown."] =
+            "Use precise legal terminology and preserve the exact meaning of legal clauses."
+    };
+
+    private const string DefaultQuickPrompt = "Translate concisely and accurately.";
+    private const string DefaultMainPanelPrompt = "Translate accurately and naturally using professional language.";
+
+    internal static bool NormalizeLegacyPrompts(PromptConfig prompts)
+    {
+        var changed = false;
+        if (LegacyQuickPrompts.TryGetValue(prompts.FlowLingPrompt.Trim(), out var quick))
+        {
+            prompts.FlowLingPrompt = quick;
+            changed = true;
+        }
+
+        if (LegacyMainPanelPrompts.TryGetValue(prompts.MainPanelTranslatePrompt.Trim(), out var mainPanel))
+        {
+            prompts.MainPanelTranslatePrompt = mainPanel;
+            changed = true;
+        }
+
+        foreach (var key in prompts.ContextOverrides.Keys.ToList())
+        {
+            if (LegacyContextPrompts.TryGetValue(prompts.ContextOverrides[key].Trim(), out var context))
+            {
+                prompts.ContextOverrides[key] = context;
+                changed = true;
+            }
+        }
+
         return changed;
     }
 

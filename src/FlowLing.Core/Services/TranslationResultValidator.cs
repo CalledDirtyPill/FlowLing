@@ -12,10 +12,15 @@ public static class TranslationResultValidator
         "cargo", "go", "kubectl", "docker"
     };
 
+    /// <param name="alternateTargetLanguage">
+    /// The user's other language. Protocol v2 lets the model answer in it when the text is already in
+    /// <paramref name="targetLanguage"/>; the remaining checks then use the language it actually reported.
+    /// </param>
     public static TranslationValidationResult Validate(
         string sourceText,
         string targetLanguage,
-        StructuredTranslationParseResult parsed)
+        StructuredTranslationParseResult parsed,
+        string? alternateTargetLanguage = null)
     {
         if (parsed.ParseKind == StructuredTranslationParseKind.Invalid)
             return TranslationValidationResult.Failure(
@@ -27,12 +32,28 @@ public static class TranslationResultValidator
                 TranslationValidationFailureCode.EmptyTranslation,
                 "The model returned an empty translation.");
 
+        // The model may declare that nothing needed translating, but only by actually returning the source;
+        // a changed text labelled "untranslatable" is validated like any other translation.
+        if (parsed.Kind == TranslationResultKind.Untranslatable &&
+            NormalizeForComparison(sourceText) == NormalizeForComparison(parsed.Translation))
+        {
+            return TranslationValidationResult.Success();
+        }
+
         if (!string.IsNullOrWhiteSpace(parsed.TargetLanguage) &&
             !IsSameLanguage(parsed.TargetLanguage, targetLanguage))
         {
-            return TranslationValidationResult.Failure(
-                TranslationValidationFailureCode.TargetMetadataMismatch,
-                $"The model reported target language '{parsed.TargetLanguage}' instead of '{targetLanguage}'.");
+            if (!string.IsNullOrWhiteSpace(alternateTargetLanguage) &&
+                IsSameLanguage(parsed.TargetLanguage, alternateTargetLanguage))
+            {
+                targetLanguage = alternateTargetLanguage;
+            }
+            else
+            {
+                return TranslationValidationResult.Failure(
+                    TranslationValidationFailureCode.TargetMetadataMismatch,
+                    $"The model reported target language '{parsed.TargetLanguage}' instead of '{targetLanguage}'.");
+            }
         }
 
         var isUntranslatableToken = IsUntranslatableToken(sourceText);
@@ -73,6 +94,10 @@ public static class TranslationResultValidator
 
         return TranslationValidationResult.Success(similarity, targetScriptRatio);
     }
+
+    /// <summary>True when the output is the source text apart from whitespace, case and wrapping quotes.</summary>
+    public static bool IsSourceUnchanged(string sourceText, string output) =>
+        NormalizeForComparison(sourceText) == NormalizeForComparison(output);
 
     private static bool IsUntranslatableToken(string text)
     {
@@ -191,6 +216,9 @@ public static class TranslationResultValidator
             "korean" or "韩语" or "韩文" or "ko" or "kr" => "korean",
             "russian" or "俄语" or "俄文" or "ru" => "russian",
             "arabic" or "阿拉伯语" or "ar" => "arabic",
+            // Region/script tags from models ("zh-CN", "en_US", "zh-Hans") fall back to the base code.
+            _ when normalized.IndexOfAny(['-', '_']) > 0 =>
+                NormalizeLanguage(normalized[..normalized.IndexOfAny(['-', '_'])]),
             _ => normalized
         };
     }

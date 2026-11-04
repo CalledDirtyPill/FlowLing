@@ -63,10 +63,12 @@ public class OpenAIEngine : ITranslateEngine
                 if (learned)
                     _compatibilityStore.Set(_compatibilityKey, compatibility);
 
-                ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] raw response (first 500 chars): {Truncate(rawJson, 500)}");
                 var json = JsonDocument.Parse(rawJson).RootElement;
                 var result = ParseResponse(json);
-                ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] parsed content (first 300 chars): {Truncate(result.Content, 300)}");
+                // Metadata only: selected text and translations stay out of the log unless LLM diagnostics are on.
+                ErrorLogger.Trace(
+                    $"OpenAIEngine [{_config.Name}] response: {result.Content.Length} chars, " +
+                    $"finish={result.FinishReason ?? "?"}, output tokens={result.Usage?.OutputTokens.ToString() ?? "?"}");
                 return result;
             }
 
@@ -162,13 +164,7 @@ public class OpenAIEngine : ITranslateEngine
         TranslationRequest request,
         EngineCompatibility? compatibility = null)
     {
-        var mode = request.Mode == TranslationMode.Quick ? "quick" : "fine";
-        var context = string.IsNullOrWhiteSpace(request.ContextCode)
-            ? ""
-            : $"; context={request.ContextCode}";
-        var userContent =
-            $"target={request.TargetLanguageCode}; mode={mode}{context}\n" +
-            $"text={JsonSerializer.Serialize(request.SourceText, SerializerOptions)}";
+        var userContent = TranslationProtocol.BuildUserContent(request);
 
         return BuildBody(
             config,

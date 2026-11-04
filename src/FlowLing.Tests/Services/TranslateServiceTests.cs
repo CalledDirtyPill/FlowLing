@@ -297,20 +297,103 @@ public class TranslateServiceTests
         Assert.Equal(0, service.GetMetricsSnapshot().FinalFailureCount);
     }
 
+    private static TranslationRequest BilingualQuickRequest(string text, string target = "Chinese", string alternate = "English") =>
+        new(text, "", target, TranslationProtocol.SystemPrompt,
+            TargetLanguageCode: target == "Chinese" ? "zh" : "en", Mode: TranslationMode.Quick,
+            AlternateTargetLanguage: alternate, AlternateTargetLanguageCode: alternate == "English" ? "en" : "zh");
+
     [Fact]
-    public async Task TranslateWithOutcome_OptIn_PrefersTheCorrectedAttempt()
+    public async Task TranslateWithOutcome_OptIn_SkipsTheRetryForContentOnlyFailures()
     {
         var service = new TranslateService();
         var engine = new MockEngine { ProviderId = "mock" };
         engine.Results.Enqueue("hello world");
-        engine.Results.Enqueue("hello world!");
         service.RegisterEngine(engine);
 
         var outcome = await service.TranslateWithOutcome(
             MixedQuickRequest("hello world"), CancellationToken.None, allowUnverified: true);
 
-        Assert.Equal("hello world!", outcome.Text);
+        Assert.Equal(1, engine.CallCount);
+        Assert.Equal("hello world", outcome.Text);
         Assert.True(outcome.IsUnverified);
+    }
+
+    [Fact]
+    public async Task TranslateWithOutcome_OptIn_RetriesBrokenOutputAndExplainsWhy()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("{\"unexpected\":true}");
+        engine.Results.Enqueue("{\"kind\":\"translation\",\"target\":\"zh\",\"text\":\"你好，世界\"}");
+        service.RegisterEngine(engine);
+
+        var outcome = await service.TranslateWithOutcome(
+            BilingualQuickRequest("hello world"), CancellationToken.None, allowUnverified: true);
+
+        Assert.Equal(2, engine.CallCount);
+        Assert.Equal("你好，世界", outcome.Text);
+        Assert.False(outcome.IsUnverified);
+        Assert.Contains("rejected because it was not the required JSON object", engine.Prompts[1]);
+    }
+
+    [Fact]
+    public async Task Translate_ModelMaySwitchToTheAlternateLanguage()
+    {
+        // Local direction guessed Chinese, but the text already is Chinese: the model answers in English.
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("{\"kind\":\"translation\",\"target\":\"en-US\",\"text\":\"Check the release package.\"}");
+        service.RegisterEngine(engine);
+
+        var result = await service.Translate(BilingualQuickRequest("请检查发布包。"), CancellationToken.None);
+
+        Assert.Equal(1, engine.CallCount);
+        Assert.Equal("Check the release package.", result);
+    }
+
+    [Fact]
+    public async Task Translate_RejectsAThirdLanguage()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("{\"kind\":\"translation\",\"target\":\"ja\",\"text\":\"こんにちは\"}");
+        engine.Results.Enqueue("{\"kind\":\"translation\",\"target\":\"ja\",\"text\":\"こんにちは\"}");
+        service.RegisterEngine(engine);
+
+        var exception = await Assert.ThrowsAsync<TranslationValidationException>(() =>
+            service.Translate(BilingualQuickRequest("hello"), CancellationToken.None));
+
+        Assert.Equal(TranslationValidationFailureCode.TargetMetadataMismatch, exception.FirstFailureCode);
+    }
+
+    [Fact]
+    public async Task Translate_AcceptsDeclaredUntranslatableTextWithoutRetry()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("{\"kind\":\"untranslatable\",\"target\":\"zh\",\"text\":\"Visual Studio Code\"}");
+        service.RegisterEngine(engine);
+
+        var outcome = await service.TranslateWithOutcome(BilingualQuickRequest("Visual Studio Code"), CancellationToken.None);
+
+        Assert.Equal(1, engine.CallCount);
+        Assert.Equal(TranslationResultKind.Untranslatable, outcome.Kind);
+        Assert.False(outcome.IsUnverified);
+        Assert.True(outcome.LooksAlreadyTranslated);
+    }
+
+    [Fact]
+    public async Task Translate_UntranslatableLabelOnChangedTextIsValidatedAsATranslation()
+    {
+        var service = new TranslateService();
+        var engine = new MockEngine { ProviderId = "mock" };
+        engine.Results.Enqueue("{\"kind\":\"untranslatable\",\"target\":\"zh\",\"text\":\"你好\"}");
+        service.RegisterEngine(engine);
+
+        var outcome = await service.TranslateWithOutcome(BilingualQuickRequest("hello"), CancellationToken.None);
+
+        Assert.Equal("你好", outcome.Text);
+        Assert.Equal(TranslationResultKind.Translation, outcome.Kind);
     }
 
     [Fact]

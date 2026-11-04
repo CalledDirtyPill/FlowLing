@@ -133,6 +133,7 @@ public class TranslateService : IDisposable
 
         var text = request.SourceText;
         var targetLanguage = request.TargetLanguage;
+        var alternateLanguage = request.AlternateTargetLanguage;
         var systemPrompt = request.SystemPrompt;
         var diagnosticAttempts = new List<TranslationDiagnosticAttempt>();
         var initialRequest = request with
@@ -145,11 +146,7 @@ public class TranslateService : IDisposable
         RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, initialResponse.Usage);
         var rawOutput = initialResponse.Content;
         var parsed = StructuredTranslationOutput.Analyze(rawOutput);
-        var validation = IsLengthTruncated(initialResponse.FinishReason)
-            ? TranslationValidationResult.Failure(
-                TranslationValidationFailureCode.OutputTruncated,
-                "The model output was truncated by its token limit.")
-            : TranslationResultValidator.Validate(text, targetLanguage, parsed);
+        var validation = Validate(text, targetLanguage, alternateLanguage, parsed, initialResponse.FinishReason);
         diagnosticAttempts.Add(new TranslationDiagnosticAttempt(
             "initial", rawOutput, parsed, validation, initialResponse.Usage, initialResponse.FinishReason));
 
@@ -157,14 +154,17 @@ public class TranslateService : IDisposable
         {
             Interlocked.Increment(ref _firstAttemptSuccessCount);
         }
+        else if (allowUnverified && IsUsableDespite(parsed, validation))
+        {
+            // Content heuristics only: a second request rarely changes the answer for mixed-language text,
+            // code or names, so the quick popup shows this one with a notice instead of paying for a retry.
+            return Finish(engine, request, systemPrompt, diagnosticAttempts, parsed, validation.FailureCode);
+        }
         else
         {
             Interlocked.Increment(ref _correctionAttemptCount);
             ct.ThrowIfCancellationRequested();
-            var correctionPrompt = BuildCorrectionPrompt(
-                systemPrompt,
-                request.TargetLanguageCode,
-                validation.FailureCode);
+            var correctionPrompt = TranslationProtocol.BuildCorrectionPrompt(systemPrompt, validation.FailureCode);
             var correctionRequest = request with
             {
                 SystemPrompt = correctionPrompt,
@@ -177,38 +177,28 @@ public class TranslateService : IDisposable
             RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, correctedResponse.Usage);
             var correctedRawOutput = correctedResponse.Content;
             var correctedParsed = StructuredTranslationOutput.Analyze(correctedRawOutput);
-            var correctedValidation = IsLengthTruncated(correctedResponse.FinishReason)
-                ? TranslationValidationResult.Failure(
-                    TranslationValidationFailureCode.OutputTruncated,
-                    "The model output was truncated by its token limit.")
-                : TranslationResultValidator.Validate(text, targetLanguage, correctedParsed);
+            var correctedValidation = Validate(
+                text, targetLanguage, alternateLanguage, correctedParsed, correctedResponse.FinishReason);
             diagnosticAttempts.Add(new TranslationDiagnosticAttempt(
                 "correction", correctedRawOutput, correctedParsed, correctedValidation,
                 correctedResponse.Usage, correctedResponse.FinishReason));
 
             if (!correctedValidation.IsValid)
             {
-                var lenient = allowUnverified
-                    ? ChooseLenientQuickResult(
-                        (correctedParsed, correctedValidation),
-                        (parsed, validation))
-                    : null;
-
-                if (lenient is { } accepted)
+                if (allowUnverified)
                 {
-                    var acceptedOutput = StripWrappingQuotes(accepted.Parsed.Translation, text);
-                    WriteLlmOutputDiagnosticIfEnabled(
-                        engine.ProviderId,
-                        engine.ModelId,
-                        request.Mode,
-                        text,
-                        correctionPrompt,
-                        diagnosticAttempts,
-                        acceptedOutput);
-                    return new TranslationOutcome(acceptedOutput, accepted.Validation.FailureCode);
+                    if (IsUsableDespite(correctedParsed, correctedValidation))
+                        return Finish(engine, request, correctionPrompt, diagnosticAttempts,
+                            correctedParsed, correctedValidation.FailureCode);
+                    if (IsUsableDespite(parsed, validation))
+                        return Finish(engine, request, correctionPrompt, diagnosticAttempts,
+                            parsed, validation.FailureCode);
                 }
 
                 Interlocked.Increment(ref _finalFailureCount);
+                ErrorLogger.Trace(
+                    $"Translation rejected [{engine.ProviderId}/{engine.ModelId}, {request.Mode}]: " +
+                    $"initial={validation.FailureCode}, correction={correctedValidation.FailureCode}");
                 WriteLlmOutputDiagnosticIfEnabled(
                     engine.ProviderId,
                     engine.ModelId,
@@ -224,23 +214,50 @@ public class TranslateService : IDisposable
             }
 
             Interlocked.Increment(ref _correctionSuccessCount);
-            rawOutput = correctedRawOutput;
             parsed = correctedParsed;
             systemPrompt = correctionPrompt;
         }
 
-        var finalOutput = StripWrappingQuotes(parsed.Translation, text);
+        return Finish(engine, request, systemPrompt, diagnosticAttempts, parsed, TranslationValidationFailureCode.None);
+    }
 
+    private static TranslationValidationResult Validate(
+        string text,
+        string targetLanguage,
+        string alternateLanguage,
+        StructuredTranslationParseResult parsed,
+        string? finishReason)
+    {
+        return IsLengthTruncated(finishReason)
+            ? TranslationValidationResult.Failure(
+                TranslationValidationFailureCode.OutputTruncated,
+                "The model output was truncated by its token limit.")
+            : TranslationResultValidator.Validate(text, targetLanguage, parsed, alternateLanguage);
+    }
+
+    private TranslationOutcome Finish(
+        ITranslateEngine engine,
+        TranslationRequest request,
+        string systemPrompt,
+        List<TranslationDiagnosticAttempt> diagnosticAttempts,
+        StructuredTranslationParseResult parsed,
+        TranslationValidationFailureCode warning)
+    {
+        var output = StripWrappingQuotes(parsed.Translation, request.SourceText);
         WriteLlmOutputDiagnosticIfEnabled(
             engine.ProviderId,
             engine.ModelId,
             request.Mode,
-            text,
+            request.SourceText,
             systemPrompt,
             diagnosticAttempts,
-            finalOutput);
+            output);
 
-        return new TranslationOutcome(finalOutput);
+        var kind = parsed.Kind == TranslationResultKind.Untranslatable &&
+                   TranslationResultValidator.IsSourceUnchanged(request.SourceText, output)
+            ? TranslationResultKind.Untranslatable
+            : TranslationResultKind.Translation;
+        return new TranslationOutcome(output, warning, kind);
     }
 
     /// <summary>Failures that judge the content heuristically, as opposed to missing or broken output.</summary>
@@ -250,22 +267,10 @@ public class TranslateService : IDisposable
         TranslationValidationFailureCode.TargetScriptMissing or
         TranslationValidationFailureCode.TargetMetadataMismatch;
 
-    /// <summary>Prefers the corrected attempt, falls back to the initial one; null if neither is usable.</summary>
-    private static (StructuredTranslationParseResult Parsed, TranslationValidationResult Validation)? ChooseLenientQuickResult(
-        params (StructuredTranslationParseResult Parsed, TranslationValidationResult Validation)[] attemptsInPreferenceOrder)
-    {
-        foreach (var attempt in attemptsInPreferenceOrder)
-        {
-            if (IsSoftValidationFailure(attempt.Validation.FailureCode) &&
-                attempt.Parsed.ParseKind != StructuredTranslationParseKind.Invalid &&
-                !string.IsNullOrWhiteSpace(attempt.Parsed.Translation))
-            {
-                return attempt;
-            }
-        }
-
-        return null;
-    }
+    private static bool IsUsableDespite(StructuredTranslationParseResult parsed, TranslationValidationResult validation) =>
+        IsSoftValidationFailure(validation.FailureCode) &&
+        parsed.ParseKind != StructuredTranslationParseKind.Invalid &&
+        !string.IsNullOrWhiteSpace(parsed.Translation);
 
     public TranslationMetricsSnapshot GetMetricsSnapshot()
     {
@@ -348,15 +353,6 @@ public class TranslateService : IDisposable
             TranslationTokenBudget.Calculate(request.SourceText, request.Mode);
         var maximum = request.Mode == TranslationMode.Quick ? 512 : 4096;
         return Math.Min(current * 2, maximum);
-    }
-
-    private static string BuildCorrectionPrompt(
-        string systemPrompt,
-        string targetLanguage,
-        TranslationValidationFailureCode failureCode)
-    {
-        return systemPrompt + "\n\n" +
-            $"retry={failureCode}; target={targetLanguage}; translate again.";
     }
 
     public async Task CompareAsync(
