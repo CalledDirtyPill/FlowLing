@@ -8,7 +8,7 @@ public class TranslationTokenBudgetTests
     [Fact]
     public void Calculate_ShortQuickText_UsesSafeMinimum()
     {
-        Assert.Equal(64, TranslationTokenBudget.Calculate("hello", TranslationMode.Quick));
+        Assert.Equal(128, TranslationTokenBudget.Calculate("hello", TranslationMode.Quick));
     }
 
     [Fact]

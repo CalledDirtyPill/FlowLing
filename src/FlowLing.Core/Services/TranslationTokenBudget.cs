@@ -9,8 +9,9 @@ public static class TranslationTokenBudget
         var estimatedInputTokens = cjkCount + (int)Math.Ceiling(otherCount / 4d);
         var desired = estimatedInputTokens * 2 + 32;
 
+        // The JSON wrapper alone costs ~25 tokens, so a 64-token floor truncated short mixed-language answers.
         return mode == TranslationMode.Quick
-            ? Math.Clamp(desired, 64, 512)
+            ? Math.Clamp(desired, 128, 512)
             : Math.Clamp(desired, 128, 4096);
     }
 

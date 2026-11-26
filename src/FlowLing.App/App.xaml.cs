@@ -918,7 +918,9 @@ public partial class App
     {
         return new TranslationDiagnosticsOptions
         {
-            LlmOutputEnabled = config.Diagnostics.LlmOutputEnabled
+            // dev-run.bat sets FLOWLING_LLM_OUTPUT so local builds record raw model output without a config change.
+            LlmOutputEnabled = config.Diagnostics.LlmOutputEnabled ||
+                string.Equals(Environment.GetEnvironmentVariable("FLOWLING_LLM_OUTPUT"), "true", StringComparison.OrdinalIgnoreCase)
         };
     }
 

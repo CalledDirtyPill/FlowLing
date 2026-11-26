@@ -54,6 +54,19 @@ public class TranslationProtocolTests
     }
 
     [Fact]
+    public void Correction_prompt_for_an_echo_names_the_languages_to_use()
+    {
+        var request = new TranslationRequest("hello", "", "Chinese", TranslationProtocol.SystemPrompt,
+            TargetLanguageCode: "zh", AlternateTargetLanguageCode: "en");
+
+        var prompt = TranslationProtocol.BuildCorrectionPrompt(
+            TranslationProtocol.SystemPrompt, TranslationValidationFailureCode.UnchangedSource, request);
+
+        Assert.StartsWith(TranslationProtocol.SystemPrompt, prompt);
+        Assert.Contains("translate it into zh (or en if the text is mostly zh)", prompt);
+    }
+
+    [Fact]
     public void Legacy_default_prompts_that_contradict_json_are_migrated()
     {
         var prompts = new PromptConfig

@@ -1,6 +1,5 @@
 using FlowLing.Core.Models;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace FlowLing.Core.Services;
 
@@ -52,6 +51,42 @@ public class PromptManager
             AlternateTargetLanguageCode: ToLanguageCode(alternate));
     }
 
+    /// <summary>
+    /// The language of text that was translated into <paramref name="translationTarget"/>. Detection only
+    /// tells scripts apart and labels any Latin text "English", so for a user whose pair has no English
+    /// (French/Chinese, say) Latin text is the other language of the pair.
+    /// </summary>
+    public string ResolveSourceLanguage(string sourceText, string translationTarget)
+    {
+        var (first, second) = ResolveLanguagePair();
+        var other = IsSameLanguage(translationTarget, first) ? second : first;
+        var detected = DetectLanguage(sourceText);
+        if (string.IsNullOrEmpty(detected) || detected == "Unknown")
+            return other;
+        if (IsSameLanguage(detected, first))
+            return first;
+        if (IsSameLanguage(detected, second))
+            return second;
+        return detected == "English" ? other : detected;
+    }
+
+    public TranslationRequest CreateSourceSyncRequest(SourceSyncSegment segment, string sourceLanguage)
+    {
+        var longer = segment.Source.Length >= segment.EditedTranslation.Length
+            ? segment.Source
+            : segment.EditedTranslation;
+        return new TranslationRequest(
+            segment.EditedTranslation,
+            "",
+            sourceLanguage,
+            TranslationProtocol.SourceSyncSystemPrompt,
+            TargetLanguageCode: ToLanguageCode(sourceLanguage),
+            Mode: TranslationMode.SourceSync,
+            MaxOutputTokens: TranslationTokenBudget.Calculate(longer, TranslationMode.SourceSync),
+            SyncSource: segment.Source,
+            SyncPreviousTranslation: segment.PreviousTranslation);
+    }
+
     private static string ToLanguageCode(string language)
     {
         return NormalizeLanguageName(language) switch
@@ -100,15 +135,9 @@ public class PromptManager
     {
         var (first, second) = ResolveLanguagePair();
 
-        var naturalText = RemoveProtectedText(sourceText ?? "");
+        var naturalText = LanguageMix.RemoveProtectedText(sourceText ?? "");
         var detected = DetectLanguage(naturalText);
-        var primaryEvidence = HasLanguageEvidence(naturalText, first);
-        var target = primaryEvidence switch
-        {
-            true => second,
-            false => first,
-            null => ChooseTargetLanguage(detected, first, second)
-        };
+        var target = ChooseTargetByShare(sourceText ?? "", detected, first, second);
         var sourceLabel = string.IsNullOrWhiteSpace(detected) || detected == "Unknown"
             ? "Unknown"
             : detected;
@@ -153,7 +182,7 @@ public class PromptManager
         if (string.IsNullOrWhiteSpace(text))
             return "";
 
-        text = RemoveProtectedText(text);
+        text = LanguageMix.RemoveProtectedText(text);
 
         var japanese = 0;
         var cjk = 0;
@@ -189,47 +218,37 @@ public class PromptManager
         return "Unknown";
     }
 
-    private static string RemoveProtectedText(string text)
+    /// <summary>
+    /// Translate into whichever of the user's two languages the text is mainly not in. Mixed text used to go to
+    /// the secondary language as soon as one primary-language character appeared, so a mostly English sentence
+    /// with two Chinese characters was "translated" into English, which the model often answered by echoing
+    /// the source.
+    /// </summary>
+    private static string ChooseTargetByShare(string sourceText, string detected, string first, string second)
     {
-        var result = text;
-        result = Regex.Replace(result, @"```[\s\S]*?```", " ");
-        result = Regex.Replace(result, @"`[^`]*`", " ");
-        result = Regex.Replace(result, @"https?://\S+", " ");
-        result = Regex.Replace(
-            result,
-            @"(?<![\p{L}\p{N}])(?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]+(?![\p{L}\p{N}])",
-            " ");
-        result = Regex.Replace(result, @"\b[\w.-]+\\[\w.\\-]+", " ");
-        result = Regex.Replace(result, @"\b[\w./-]+\.(sln|csproj|cs|xaml|json|md|txt|dll|exe)\b", " ", RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"""[A-Za-z_][A-Za-z0-9_.:-]*""", " ");
-        result = Regex.Replace(result, @"'[A-Za-z_][A-Za-z0-9_.:-]*'", " ");
-        result = Regex.Replace(result, @"\b[A-Za-z_][A-Za-z0-9_]*Tests?\b", " ");
-        result = Regex.Replace(result, @"\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_.]*\b", " ");
-        result = Regex.Replace(result, @"\b(dotnet|git|npm|pnpm|yarn|node|python|pip|cargo|go|kubectl|docker)\b[^\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff。！？；，、\r\n]*", " ", RegexOptions.IgnoreCase);
-        return result;
-    }
+        var firstScripts = LanguageMix.ScriptsOf(NormalizeLanguageName(first));
+        var secondScripts = LanguageMix.ScriptsOf(NormalizeLanguageName(second));
 
-    private static bool? HasLanguageEvidence(string text, string language)
-    {
-        return NormalizeLanguageName(language) switch
+        // Unknown languages, and pairs that share a script (English and French, Chinese and Japanese), cannot be
+        // told apart by character ranges; use the detected language instead.
+        if (firstScripts == null || secondScripts == null || firstScripts.Intersect(secondScripts).Any())
+            return ChooseTargetLanguage(detected, first, second);
+
+        // Text in a third language (Japanese for a Chinese/English user) goes to the primary language.
+        if (!string.IsNullOrEmpty(detected) && detected != "Unknown" &&
+            !IsSameLanguage(detected, first) && !IsSameLanguage(detected, second))
         {
-            // CJK chars appear in both Chinese and Japanese, but kana is unique to Japanese.
-            // If kana is present, the text is Japanese, not Chinese \u2014 don't report Chinese evidence.
-            "chinese" => !text.Any(IsKana) && text.Any(IsCjk),
-            "english" => Regex.IsMatch(text, @"\b[A-Za-z]{2,}\b"),
-            "japanese" => text.Any(c => IsCjk(c) || IsKana(c)),
-            "korean" => text.Any(c => c is >= '\uac00' and <= '\ud7af'),
-            "russian" => text.Any(c => c is >= '\u0400' and <= '\u04ff'),
-            "arabic" => text.Any(c => c is >= '\u0600' and <= '\u06ff'),
-            _ => null
-        };
-    }
+            return first;
+        }
 
-    private static bool IsKana(char c) => c is >= '\u3040' and <= '\u30ff';
+        var mix = LanguageMix.Measure(sourceText);
+        var firstUnits = mix.In(firstScripts);
+        var secondUnits = mix.In(secondScripts);
+        if (firstUnits == 0 && secondUnits == 0)
+            return ChooseTargetLanguage(detected, first, second);
 
-    private static bool IsCjk(char c)
-    {
-        return c is >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff';
+        // A tie goes to the secondary language: mixed text the user typed is usually led by their own language.
+        return firstUnits >= secondUnits ? second : first;
     }
 
     private static string GetDefaultFirstLanguage()

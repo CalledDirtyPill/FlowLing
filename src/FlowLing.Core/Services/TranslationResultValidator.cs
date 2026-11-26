@@ -6,6 +6,8 @@ public static class TranslationResultValidator
 {
     private const int MinimumComparableLength = 20;
     private const double SuspiciousSimilarityThreshold = 0.92;
+    private const double MaximumRemainingForeignShare = 0.5;
+    private const double DominantTargetShare = 0.8;
     private static readonly HashSet<string> KnownCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "dotnet", "git", "npm", "pnpm", "yarn", "node", "python", "pip",
@@ -67,8 +69,66 @@ public static class TranslationResultValidator
                 "The model returned the source text unchanged.");
         }
 
+        return ValidateLanguageMix(sourceText, parsed.Translation, targetLanguage);
+    }
+
+    /// <summary>
+    /// Checks that the natural language which was not already in the target got translated, instead of
+    /// asking whether the output resembles the source. For mixed text the two differ: in
+    /// "这个 API returns an empty response" only two characters need translating, so the correct English
+    /// output is over 90% similar to the source and the old similarity check rejected it.
+    /// </summary>
+    private static TranslationValidationResult ValidateLanguageMix(
+        string sourceText,
+        string translation,
+        string targetLanguage)
+    {
+        var targetScripts = LanguageMix.ScriptsOf(NormalizeLanguage(targetLanguage));
+        if (targetScripts == null)
+            return ValidateSimilarity(sourceText, translation, targetScriptRatio: null);
+
+        var sourceMix = LanguageMix.Measure(sourceText);
+        var outputMix = LanguageMix.Measure(translation);
+        var targetShare = outputMix.Total > 0 ? outputMix.In(targetScripts) / outputMix.Total : (double?)null;
+
+        if (outputMix.Total > 0 && outputMix.In(targetScripts) == 0)
+        {
+            return TranslationValidationResult.Failure(
+                TranslationValidationFailureCode.TargetScriptMissing,
+                $"The translation does not contain the expected script for '{targetLanguage}'.",
+                targetScriptRatio: targetShare);
+        }
+
+        var foreignBefore = sourceMix.Outside(targetScripts);
+        var foreignAfter = outputMix.Outside(targetScripts);
+        if (foreignBefore > 0)
+        {
+            // At least half of what was in other languages must be gone, unless the output is clearly in the
+            // target anyway (a few untranslated terms in a long translation are fine).
+            if (foreignAfter > foreignBefore * MaximumRemainingForeignShare &&
+                targetShare < DominantTargetShare)
+            {
+                return TranslationValidationResult.Failure(
+                    TranslationValidationFailureCode.UntranslatedContent,
+                    $"Most of the text not written in '{targetLanguage}' was left untranslated.",
+                    targetScriptRatio: targetShare);
+            }
+
+            return TranslationValidationResult.Success(targetScriptRatio: targetShare);
+        }
+
+        // Source and target share a script (for example English to French), so scripts cannot tell whether
+        // anything was translated; fall back to similarity.
+        return ValidateSimilarity(sourceText, translation, targetShare);
+    }
+
+    private static TranslationValidationResult ValidateSimilarity(
+        string sourceText,
+        string translation,
+        double? targetScriptRatio)
+    {
         var comparableSource = NormalizeNaturalLanguage(sourceText);
-        var comparableTranslation = NormalizeNaturalLanguage(parsed.Translation);
+        var comparableTranslation = NormalizeNaturalLanguage(translation);
         var similarity = comparableSource.Length >= MinimumComparableLength &&
                          comparableTranslation.Length >= MinimumComparableLength
             ? CalculateBigramSimilarity(comparableSource, comparableTranslation)
@@ -79,15 +139,6 @@ public static class TranslationResultValidator
             return TranslationValidationResult.Failure(
                 TranslationValidationFailureCode.SuspiciouslySimilar,
                 "The translation is suspiciously similar to the source text.",
-                similarity);
-        }
-
-        var targetScriptRatio = CalculateTargetScriptRatio(parsed.Translation, targetLanguage);
-        if (targetScriptRatio == 0)
-        {
-            return TranslationValidationResult.Failure(
-                TranslationValidationFailureCode.TargetScriptMissing,
-                $"The translation does not contain the expected script for '{targetLanguage}'.",
                 similarity,
                 targetScriptRatio);
         }
@@ -172,34 +223,6 @@ public static class TranslationResultValidator
         return result;
     }
 
-    private static double? CalculateTargetScriptRatio(string text, string targetLanguage)
-    {
-        var normalizedLanguage = NormalizeLanguage(targetLanguage);
-        Func<char, bool>? isTargetScript = normalizedLanguage switch
-        {
-            "chinese" => IsCjk,
-            "japanese" => c => IsCjk(c) || c is >= '\u3040' and <= '\u30ff',
-            "korean" => c => c is >= '\uac00' and <= '\ud7af',
-            "russian" => c => c is >= '\u0400' and <= '\u04ff',
-            "arabic" => c => c is >= '\u0600' and <= '\u06ff',
-            _ => null
-        };
-
-        if (isTargetScript == null)
-            return null;
-
-        var letters = text.Count(char.IsLetter);
-        if (letters == 0)
-            return 0;
-
-        return (double)text.Count(isTargetScript) / letters;
-    }
-
-    private static bool IsCjk(char c)
-    {
-        return c is >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff';
-    }
-
     private static bool IsSameLanguage(string left, string right)
     {
         return NormalizeLanguage(left) == NormalizeLanguage(right);
@@ -216,6 +239,11 @@ public static class TranslationResultValidator
             "korean" or "韩语" or "韩文" or "ko" or "kr" => "korean",
             "russian" or "俄语" or "俄文" or "ru" => "russian",
             "arabic" or "阿拉伯语" or "ar" => "arabic",
+            "french" or "法语" or "法文" or "français" or "fr" => "french",
+            "german" or "德语" or "德文" or "deutsch" or "de" => "german",
+            "spanish" or "西班牙语" or "español" or "es" => "spanish",
+            "portuguese" or "葡萄牙语" or "português" or "pt" => "portuguese",
+            "italian" or "意大利语" or "italiano" or "it" => "italian",
             // Region/script tags from models ("zh-CN", "en_US", "zh-Hans") fall back to the base code.
             _ when normalized.IndexOfAny(['-', '_']) > 0 =>
                 NormalizeLanguage(normalized[..normalized.IndexOfAny(['-', '_'])]),
@@ -233,7 +261,9 @@ public enum TranslationValidationFailureCode
     UnchangedSource,
     SuspiciouslySimilar,
     TargetScriptMissing,
-    OutputTruncated
+    OutputTruncated,
+    /// <summary>Natural language that was not in the target language was mostly left as it was.</summary>
+    UntranslatedContent
 }
 
 public sealed record TranslationValidationResult(

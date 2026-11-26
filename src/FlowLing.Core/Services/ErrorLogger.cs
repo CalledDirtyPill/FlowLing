@@ -11,9 +11,14 @@ namespace FlowLing.Core.Services;
 /// </summary>
 public static class ErrorLogger
 {
-    private static readonly string LogDirectory = Path.Combine(
+    private static readonly string DefaultLogDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "FlowLing");
+
+    /// <summary>Redirects the log, so test runs do not write mock-engine failures into the user's real log.</summary>
+    internal static string? DirectoryOverride { get; set; }
+
+    private static string LogDirectory => DirectoryOverride ?? DefaultLogDirectory;
 
     private const string LogFileName = "errors.log";
     private const int MaxLogSizeBytes = 512 * 1024;

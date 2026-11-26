@@ -188,7 +188,7 @@ public class BallDesignContractTests
 
         var handoff = MethodBlock(mainWindowSource, "ShowTranslation", "TranslateButton_Click");
         Assert.Contains("InputTextBox.Text = content.OriginalText", handoff);
-        Assert.Contains("OutputTextBox.Text = content.TranslatedText", handoff);
+        Assert.Contains("SetOutputText(content.TranslatedText)", handoff);
         Assert.Contains("_lastTranslationText = content.TranslatedText", handoff);
     }
 

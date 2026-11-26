@@ -75,12 +75,12 @@ public class TranslationResultValidatorTests
     }
 
     [Fact]
-    public void Validate_OnlyPunctuationChanged_ReturnsSuspiciouslySimilar()
+    public void Validate_SameScriptTargetWithOnlyPunctuationChanged_ReturnsSuspiciouslySimilar()
     {
         var result = TranslationResultValidator.Validate(
             "This is a long sentence that should be translated.",
-            "Chinese",
-            Parsed("This is a long sentence that should be translated!", "Chinese"));
+            "French",
+            Parsed("This is a long sentence that should be translated!", "French"));
 
         Assert.False(result.IsValid);
         Assert.Equal(TranslationValidationFailureCode.SuspiciouslySimilar, result.FailureCode);
@@ -122,6 +122,39 @@ public class TranslationResultValidatorTests
             "This is a sufficiently long sentence for translation.",
             targetLanguage,
             Parsed(translation, targetLanguage));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    // Regression: these correct answers are over 92% similar to their source and used to be rejected.
+    [InlineData("这个 API returns an empty response when timeout occurs.", "English", "This API returns an empty response when timeout occurs.")]
+    [InlineData("注意: this response contains a much longer explanation written in English.", "English", "Note: this response contains a much longer explanation written in English.")]
+    [InlineData("includes double-click etc, but \"按打包标准\" maybe at least structural verification.", "English", "includes double-click etc, but \"by the packaging standard\" maybe at least structural verification.")]
+    [InlineData("PR 已经 merge 了，但是 CI pipeline 还在 running，等 build 结束再 deploy", "Chinese", "PR 已经合并了，但是 CI 流水线还在运行，等构建结束再部署")]
+    [InlineData("Fix the CI pipeline for the PR build before release.", "Chinese", "发布前修复 PR 构建的 CI pipeline。")]
+    public void Validate_MixedLanguageTranslatedIntoTarget_ReturnsValid(string source, string target, string translation)
+    {
+        var result = TranslationResultValidator.Validate(source, target, Parsed(translation, target));
+
+        Assert.True(result.IsValid, result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData("PR 已经 merge 了，但是 CI pipeline 还在 running，等 build 结束再 deploy", "English", "PR 已经 merged，但是 CI pipeline is still running，等 build 结束再 deploy")]
+    [InlineData("This API returns an empty response when the request times out.", "Chinese", "This API 返回 an empty response when the request times out.")]
+    public void Validate_MixedLanguageMostlyLeftUntranslated_ReturnsUntranslatedContent(string source, string target, string translation)
+    {
+        var result = TranslationResultValidator.Validate(source, target, Parsed(translation, target));
+
+        Assert.False(result.IsValid);
+        Assert.Equal(TranslationValidationFailureCode.UntranslatedContent, result.FailureCode);
+    }
+
+    [Fact]
+    public void Validate_UnknownTargetLanguage_SkipsScriptChecks()
+    {
+        var result = TranslationResultValidator.Validate("hello", "", Parsed("你好", ""));
 
         Assert.True(result.IsValid);
     }

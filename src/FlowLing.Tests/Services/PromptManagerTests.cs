@@ -82,9 +82,9 @@ public class PromptManagerTests
 
     [Theory]
     [InlineData("已合并进 feature/token-cost-optimization")]
-    [InlineData("这个 API returns an empty response when timeout occurs.")]
+    [InlineData("PR 已经 merge 了，但是 CI pipeline 还在 running")]
     [InlineData("请检查 C:\\src\\FlowLing\\FlowLing.sln before continuing.")]
-    public void BuildLanguageDirection_PrimaryNaturalTextInMixedInput_TargetsSecondary(string text)
+    public void BuildLanguageDirection_MixedInputMainlyInPrimary_TargetsSecondary(string text)
     {
         var pm = new PromptManager(CreateSampleConfig())
         {
@@ -98,7 +98,7 @@ public class PromptManagerTests
     }
 
     [Fact]
-    public void BuildLanguageDirection_ShortPrimaryTextAndLongSecondaryText_TargetsSecondary()
+    public void BuildLanguageDirection_ShortPrimaryTextAndLongSecondaryText_TargetsPrimary()
     {
         var pm = new PromptManager(CreateSampleConfig())
         {
@@ -109,7 +109,22 @@ public class PromptManagerTests
         var (_, target) = pm.BuildLanguageDirection(
             "注意: this response contains a much longer explanation written in the secondary language.");
 
-        Assert.Equal("English", target);
+        // Regression: one primary-language word used to send mostly English text to English.
+        Assert.Equal("中文", target);
+    }
+
+    [Fact]
+    public void BuildLanguageDirection_MixedInputMainlyInSecondary_TargetsPrimary()
+    {
+        var pm = new PromptManager(CreateSampleConfig())
+        {
+            FirstLanguage = "中文",
+            SecondLanguage = "English"
+        };
+
+        var (_, target) = pm.BuildLanguageDirection("这个 API returns an empty response when timeout occurs.");
+
+        Assert.Equal("中文", target);
     }
 
     [Fact]
@@ -195,7 +210,7 @@ public class PromptManagerTests
     }
 
     [Fact]
-    public void BuildLanguageDirection_RealMixedDiagnosticTextWithPrimaryQuote_TargetsSecondary()
+    public void BuildLanguageDirection_RealMixedDiagnosticTextWithPrimaryQuote_TargetsPrimary()
     {
         var pm = new PromptManager(CreateSampleConfig())
         {
@@ -206,7 +221,7 @@ public class PromptManagerTests
         var (direction, target) = pm.BuildLanguageDirection(
             "includes double-click etc, but we can maybe not launch GUI? But \"按打包标准\" maybe at least structural verification.");
 
-        Assert.Equal("英语", target);
+        Assert.Equal("中文", target);
         Assert.Contains("SOURCE_LANGUAGE_DETECTED: English", direction);
     }
 

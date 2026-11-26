@@ -164,7 +164,7 @@ public class TranslateService : IDisposable
         {
             Interlocked.Increment(ref _correctionAttemptCount);
             ct.ThrowIfCancellationRequested();
-            var correctionPrompt = TranslationProtocol.BuildCorrectionPrompt(systemPrompt, validation.FailureCode);
+            var correctionPrompt = TranslationProtocol.BuildCorrectionPrompt(systemPrompt, validation.FailureCode, request);
             var correctionRequest = request with
             {
                 SystemPrompt = correctionPrompt,
@@ -264,6 +264,7 @@ public class TranslateService : IDisposable
     internal static bool IsSoftValidationFailure(TranslationValidationFailureCode code) => code is
         TranslationValidationFailureCode.UnchangedSource or
         TranslationValidationFailureCode.SuspiciouslySimilar or
+        TranslationValidationFailureCode.UntranslatedContent or
         TranslationValidationFailureCode.TargetScriptMissing or
         TranslationValidationFailureCode.TargetMetadataMismatch;
 
@@ -511,7 +512,7 @@ public class TranslateService : IDisposable
                 timestamp = DateTimeOffset.UtcNow,
                 engineId,
                 modelId,
-                mode = mode == TranslationMode.Quick ? "quick" : "fine",
+                mode = mode switch { TranslationMode.Quick => "quick", TranslationMode.SourceSync => "sync", _ => "fine" },
                 sourceText,
                 systemPrompt,
                 rawOutput = lastAttempt.RawOutput,

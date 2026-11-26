@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using FlowLing.App;
 using FlowLing.App.Localization;
@@ -23,7 +24,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly PromptManager _promptManager;
     private readonly ILocalizationService _localization;
     private AppConfig _config;
+    /// <summary>The translation as the model returned it (or as last synced); the baseline for edits.</summary>
     private string _lastTranslationText = "";
+    /// <summary>The source that <see cref="_lastTranslationText"/> is the translation of.</summary>
+    private string _pairSourceText = "";
+    /// <summary>The language <see cref="_lastTranslationText"/> is in.</summary>
+    private string _pairTargetLanguage = "";
+    private bool _isUpdatingOutputText;
+    private bool _isSyncingToSource;
+    private bool _isReplacingInputText;
+    /// <summary>The pair before the last sync, for the footer's undo; dropped once either box is edited.</summary>
+    private (string Source, string Translation)? _syncUndo;
+    private TextRangeHighlightAdorner? _changeHighlight;
     private string _pendingHotkey = "";
     private readonly Dictionary<string, string> _appliedEngineSignatures = new();
     private bool _isLoadingUiCulture;
@@ -112,9 +124,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RootTabs.SelectedIndex = 0;
         ShowDirection(null);
         InputTextBox.Text = text;
-        OutputTextBox.Clear();
-        _lastTranslationText = "";
-        CopyOutputButton.IsEnabled = false;
+        ResetTranslationPair();
         SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
         InputTextBox.Focus();
     }
@@ -159,10 +169,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         RootTabs.SelectedIndex = 0;
         ShowDirection(null);
+        ClearSyncFeedback();
         InputTextBox.Text = content.OriginalText;
-        OutputTextBox.Text = content.TranslatedText;
+        SetOutputText(content.TranslatedText);
         _lastTranslationText = content.TranslatedText;
-        CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastTranslationText);
+        _pairSourceText = content.OriginalText.Trim();
+        _pairTargetLanguage = _promptManager.BuildLanguageDirection(content.OriginalText).target;
+        UpdateOutputEditState();
         SetTranslationStatus("MainPanel.Status.QuickResult", StatusDone, LocalizeBuiltInModelText(content.EngineName));
     }
 
@@ -170,6 +183,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         var text = InputTextBox.Text.Trim();
         if (string.IsNullOrEmpty(text)) return;
+        if (IsOutputModified && !ConfirmDiscardOutputEdits())
+            return;
 
         var contextItem = ContextSelector.SelectedItem as ComboBoxItem;
         var context = contextItem?.Tag as string;
@@ -188,9 +203,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var request = _promptManager.CreateMainPanelTranslationRequest(text, context);
             ShowDirection(request.TargetLanguage);
             var result = await _translateService.Translate(request, CancellationToken.None, engineId);
+            ClearSyncFeedback();
+            SetOutputText(result);
             _lastTranslationText = result;
-            OutputTextBox.Text = result;
-            CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastTranslationText);
+            _pairSourceText = text;
+            _pairTargetLanguage = request.TargetLanguage;
+            UpdateOutputEditState();
             var elapsedMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
             SetTranslationStatus("MainPanel.Status.Completed", StatusDone, $"{GetEngineDisplayName(engineId)} · {elapsedMs:0} ms");
         }
@@ -202,7 +220,216 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             TranslateButton.IsEnabled = true;
             TranslateButtonText.SetResourceReference(TextBlock.TextProperty, LocalizationKeys.MainPanelTranslate);
+            UpdateOutputEditState();
         }
+    }
+
+    // ── 编辑译文并同步回原文 ─────────────────────────────────
+
+    private bool HasTranslationPair => !string.IsNullOrEmpty(_lastTranslationText);
+
+    /// <summary>The translation box differs from what the current source was translated to.</summary>
+    private bool IsOutputModified => HasTranslationPair && OutputTextBox.Text != _lastTranslationText;
+
+    private void SetOutputText(string text)
+    {
+        _isUpdatingOutputText = true;
+        try
+        {
+            OutputTextBox.Text = text;
+        }
+        finally
+        {
+            _isUpdatingOutputText = false;
+        }
+    }
+
+    private void ResetTranslationPair()
+    {
+        ClearSyncFeedback();
+        SetOutputText("");
+        _lastTranslationText = "";
+        _pairSourceText = "";
+        _pairTargetLanguage = "";
+        EditOutputToggle.IsChecked = false;
+        UpdateOutputEditState();
+    }
+
+    private void UpdateOutputEditState()
+    {
+        var modified = IsOutputModified;
+        EditOutputToggle.IsEnabled = HasTranslationPair && !_isSyncingToSource;
+        OutputTextBox.IsReadOnly = EditOutputToggle.IsChecked != true || _isSyncingToSource;
+        OutputModifiedChip.Visibility = modified ? Visibility.Visible : Visibility.Collapsed;
+        SyncToSourceButton.Visibility = modified ? Visibility.Visible : Visibility.Collapsed;
+        SyncToSourceButton.IsEnabled = modified && !_isSyncingToSource;
+        UndoSyncButton.Visibility = !modified && _syncUndo is not null ? Visibility.Visible : Visibility.Collapsed;
+        CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(OutputTextBox.Text);
+    }
+
+    private void EditOutputToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateOutputEditState();
+        if (EditOutputToggle.IsChecked == true)
+        {
+            OutputTextBox.Focus();
+            OutputTextBox.CaretIndex = OutputTextBox.Text.Length;
+        }
+    }
+
+    private void OutputTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingOutputText)
+            return;
+        ClearSyncFeedback();
+        UpdateOutputEditState();
+    }
+
+    private void OutputTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && SyncToSourceButton.IsEnabled)
+        {
+            e.Handled = true;
+            SyncToSourceButton_Click(SyncToSourceButton, new RoutedEventArgs());
+        }
+    }
+
+    private bool ConfirmDiscardOutputEdits()
+    {
+        return MessageBox.Show(
+            L("MainPanel.DiscardOutputEdits.Prompt"),
+            L("MainPanel.DiscardOutputEdits.Title"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    }
+
+    /// <summary>
+    /// Updates the source so it matches the edited translation. Only the changed sentences or paragraphs
+    /// are sent to the model (<see cref="SourceSyncPlan"/>); the rest of the source is kept as it is.
+    /// </summary>
+    private async void SyncToSourceButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsOutputModified || _isSyncingToSource)
+            return;
+
+        // The edit is synced against the pair it was made on; a source changed since then would be lost.
+        if (InputTextBox.Text.Trim() != _pairSourceText)
+        {
+            SetTranslationStatus("MainPanel.Status.SyncSourceChanged", StatusFailed, "");
+            return;
+        }
+
+        var engineId = (EngineSelector.SelectedItem as ComboBoxItem)?.Tag as string;
+        var editedTranslation = OutputTextBox.Text;
+        _isSyncingToSource = true;
+        TranslateButton.IsEnabled = false;
+        UpdateOutputEditState();
+        SetTranslationStatus("MainPanel.Status.Syncing", StatusBusy, GetEngineDisplayName(engineId));
+
+        try
+        {
+            var startedAt = DateTimeOffset.UtcNow;
+            var result = await SourceSyncService.SyncAsync(
+                _translateService, _promptManager,
+                _pairSourceText, _lastTranslationText, editedTranslation,
+                _pairTargetLanguage, engineId, CancellationToken.None);
+
+            var previousPair = (_pairSourceText, _lastTranslationText);
+            ReplaceInputKeepingUndo(result.Text);
+            _pairSourceText = result.Text.Trim();
+            _lastTranslationText = editedTranslation;
+            _syncUndo = previousPair;
+            ShowChangeHighlights(result.ChangedRanges);
+
+            var elapsedMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
+            var meta = $"{GetEngineDisplayName(engineId)} · {elapsedMs:0} ms";
+            if (result.ChangeCount == 0)
+                SetTranslationStatus("MainPanel.Status.SyncedNoChange", StatusDone, meta);
+            else
+                SetTranslationStatus("MainPanel.Status.Synced", StatusDone, meta, result.ChangeCount);
+        }
+        catch (Exception ex)
+        {
+            SetTranslationStatus("MainPanel.Status.SyncFailed", StatusFailed, GetEngineDisplayName(engineId), LocalizeError(ex));
+        }
+        finally
+        {
+            _isSyncingToSource = false;
+            TranslateButton.IsEnabled = true;
+            UpdateOutputEditState();
+        }
+    }
+
+    /// <summary>Assigning Text clears the undo stack; replacing the selection keeps Ctrl+Z back to the old source.</summary>
+    private void ReplaceInputKeepingUndo(string text)
+    {
+        _isReplacingInputText = true;
+        InputTextBox.BeginChange();
+        try
+        {
+            InputTextBox.SelectAll();
+            InputTextBox.SelectedText = text;
+        }
+        finally
+        {
+            InputTextBox.EndChange();
+            _isReplacingInputText = false;
+        }
+        InputTextBox.Select(0, 0);
+    }
+
+    private void UndoSyncButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncUndo is not { } previous)
+            return;
+
+        ClearSyncFeedback();
+        ReplaceInputKeepingUndo(previous.Source);
+        _pairSourceText = previous.Source;
+        _lastTranslationText = previous.Translation;
+        // The edited translation stays, so the pair is "modified" again and can be synced once more.
+        UpdateOutputEditState();
+        SetTranslationStatus("MainPanel.Status.SyncUndone", StatusDone, "");
+    }
+
+    /// <summary>Shades what the sync changed in the source and scrolls the first change into view.</summary>
+    private void ShowChangeHighlights(IReadOnlyList<SourceSyncRange> ranges)
+    {
+        if (ranges.Count == 0)
+            return;
+
+        if (_changeHighlight is null && AdornerLayer.GetAdornerLayer(InputTextBox) is { } layer)
+        {
+            _changeHighlight = new TextRangeHighlightAdorner(InputTextBox);
+            layer.Add(_changeHighlight);
+        }
+
+        // Character geometry is only valid once the new text has been laid out.
+        Dispatcher.BeginInvoke(() =>
+        {
+            var first = ranges[0].Start;
+            InputTextBox.CaretIndex = first;
+            InputTextBox.ScrollToLine(Math.Max(0, InputTextBox.GetLineIndexFromCharacterIndex(first)));
+            _changeHighlight?.SetRanges(ranges);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void ClearSyncFeedback()
+    {
+        _syncUndo = null;
+        _changeHighlight?.Clear();
+    }
+
+    private void CopyInputButton_Click(object sender, RoutedEventArgs e)
+    {
+        var source = InputTextBox.Text;
+        if (string.IsNullOrWhiteSpace(source))
+            return;
+
+        if (ClipboardWriter.TrySetText(source))
+            SetTranslationStatus("MainPanel.Status.Copied", StatusDone, "");
+        else
+            SetTranslationStatus("MainPanel.Status.CopyFailed", StatusFailed, "");
     }
 
     private void ShowDirection(string? targetLanguage)
@@ -211,7 +438,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DirectionChip.Visibility = string.IsNullOrWhiteSpace(targetLanguage) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void InputTextBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateInputCharCount();
+    private void InputTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateInputCharCount();
+        CopyInputButton.IsEnabled = !string.IsNullOrWhiteSpace(InputTextBox.Text);
+        // Shading marks what the last sync changed; any edit by the user makes it stale.
+        if (!_isReplacingInputText && (_syncUndo is not null || _changeHighlight?.HasRanges == true))
+        {
+            ClearSyncFeedback();
+            UpdateOutputEditState();
+        }
+    }
 
     private void UpdateInputCharCount()
     {
@@ -230,10 +467,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void CopyOutputButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_lastTranslationText))
+        var output = OutputTextBox.Text;
+        if (string.IsNullOrWhiteSpace(output))
             return;
 
-        if (ClipboardWriter.TrySetText(_lastTranslationText))
+        if (ClipboardWriter.TrySetText(output))
             SetTranslationStatus("MainPanel.Status.Copied", StatusDone, "");
         else
             SetTranslationStatus("MainPanel.Status.CopyFailed", StatusFailed, "");
@@ -243,9 +481,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         ShowDirection(null);
         InputTextBox.Clear();
-        OutputTextBox.Clear();
-        _lastTranslationText = "";
-        CopyOutputButton.IsEnabled = false;
+        ResetTranslationPair();
         SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
     }
 
@@ -278,7 +514,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             EngineListBox.SelectedIndex = 0;
 
         ContextSelector.SelectedIndex = 0;
-        OutputTextBox.Clear();
+        ResetTranslationPair();
         SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
     }
 

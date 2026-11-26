@@ -343,6 +343,51 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Header switch (Translation / Edit): looks like a secondary button, filled while checked. -->
+        <Style x:Key="EditToggleButton" TargetType="ToggleButton">
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource FocusRingBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Border" Property="Opacity" Value="0.58"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}"/>
@@ -806,19 +851,28 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="InputCharCountText"
                                                FontSize="12"
                                                Foreground="{StaticResource TextMutedBrush}"
                                                VerticalAlignment="Center"/>
-                                    <Button x:Name="ClearButton"
+                                    <Button x:Name="CopyInputButton"
                                             Grid.Column="1"
+                                            Content="{DynamicResource MainPanel.Copy}"
+                                            MinWidth="68"
+                                            Margin="0,0,8,0"
+                                            IsEnabled="False"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Click="CopyInputButton_Click"/>
+                                    <Button x:Name="ClearButton"
+                                            Grid.Column="2"
                                             Content="{DynamicResource MainPanel.Clear}"
                                             MinWidth="68"
                                             Style="{StaticResource SecondaryButton}"
                                             Click="ClearButton_Click"/>
                                     <Button x:Name="TranslateButton"
-                                            Grid.Column="2"
+                                            Grid.Column="3"
                                             MinWidth="92"
                                             Margin="8,0,0,0"
                                             ToolTip="Ctrl+Enter"
@@ -857,7 +911,9 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{DynamicResource MainPanel.Output}"
@@ -878,8 +934,32 @@
                                                    Foreground="{StaticResource TextSecondaryBrush}"
                                                    VerticalAlignment="Center"/>
                                     </Border>
+                                    <!-- Shown while the translation differs from what the source was translated to. -->
+                                    <Border x:Name="OutputModifiedChip"
+                                            Grid.Column="2"
+                                            Margin="8,0,0,0"
+                                            Height="24"
+                                            Padding="9,0"
+                                            CornerRadius="12"
+                                            Background="#FFF3EFE4"
+                                            Visibility="Collapsed"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource MainPanel.OutputModified}"
+                                                   FontSize="12"
+                                                   Foreground="#FF6B5A33"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ToggleButton x:Name="EditOutputToggle"
+                                                  Grid.Column="4"
+                                                  Margin="0,0,8,0"
+                                                  IsEnabled="False"
+                                                  Content="{DynamicResource MainPanel.EditOutput}"
+                                                  ToolTip="{DynamicResource MainPanel.EditOutput.Tooltip}"
+                                                  Style="{StaticResource EditToggleButton}"
+                                                  Checked="EditOutputToggle_Changed"
+                                                  Unchecked="EditOutputToggle_Changed"/>
                                     <Button x:Name="CopyOutputButton"
-                                            Grid.Column="3"
+                                            Grid.Column="5"
                                             Content="{DynamicResource MainPanel.Copy}"
                                             MinWidth="68"
                                             IsEnabled="False"
@@ -891,6 +971,8 @@
                             <TextBox x:Name="OutputTextBox"
                                      Grid.Row="1"
                                      IsReadOnly="True"
+                                     TextChanged="OutputTextBox_TextChanged"
+                                     PreviewKeyDown="OutputTextBox_PreviewKeyDown"
                                      BorderThickness="0"
                                      Background="Transparent"
                                      Padding="12,10"
@@ -906,6 +988,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Ellipse x:Name="StatusDot"
                                              Width="7"
@@ -928,6 +1011,23 @@
                                                Foreground="{StaticResource TextMutedBrush}"
                                                TextWrapping="Wrap"
                                                VerticalAlignment="Center"/>
+                                    <Button x:Name="SyncToSourceButton"
+                                            Grid.Column="3"
+                                            Margin="8,0,0,0"
+                                            MinWidth="92"
+                                            Visibility="Collapsed"
+                                            ToolTip="Ctrl+Enter"
+                                            Content="{DynamicResource MainPanel.SyncToSource}"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Click="SyncToSourceButton_Click"/>
+                                    <Button x:Name="UndoSyncButton"
+                                            Grid.Column="3"
+                                            Margin="8,0,0,0"
+                                            MinWidth="68"
+                                            Visibility="Collapsed"
+                                            Content="{DynamicResource MainPanel.UndoSync}"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Click="UndoSyncButton_Click"/>
                                 </Grid>
                             </Border>
                         </Grid>
