@@ -21,13 +21,13 @@ public partial class BallWindow : Window
     private bool _hasTranslationResult;
     private TranslationPanelContent? _translationPanelContent;
     private BallVisualState _currentVisualState = BallVisualState.Unset;
-    private readonly List<(DependencyObject target, DependencyProperty property)> _activeAnimations = new();
-    private readonly List<System.Windows.Threading.DispatcherTimer> _completionTimers = new();
-    private System.Windows.Threading.DispatcherTimer? _loopDelayTimer;
+    private readonly List<TrackedAnimation> _activeAnimations = new();
+    private int _animationGeneration;
+    private int _pendingAnimationCount;
+    private Action? _onAnimationsSettled;
     private System.Windows.Threading.DispatcherTimer? _holdTimer;
     private BallVisualState _copyReturnState = BallVisualState.TextSelected;
     private BallVisualState _contextMenuReturnState = BallVisualState.Idle;
-    private double _heldSwirlAngle;
     private bool _isCopyGesturePending;
     private bool _isLongPressActive;
     private bool _isFeedbackAnimationPlaying;
@@ -152,6 +152,7 @@ public partial class BallWindow : Window
         _isPanelVisible = true;
         EnsurePanelHost();
         RepositionPanel();
+        BringToTopmostFront();
         PopupRoot.IsHitTestVisible = true;
         PopupRoot.BeginAnimation(OpacityProperty,
             DoubleAnim(PopupRoot.Opacity, 1, TimeSpan.FromMilliseconds(120), EaseOut));
@@ -163,6 +164,29 @@ public partial class BallWindow : Window
         PopupRoot.IsHitTestVisible = false;
         PopupRoot.BeginAnimation(OpacityProperty,
             DoubleAnim(PopupRoot.Opacity, 0, TimeSpan.FromMilliseconds(100), EaseIn));
+    }
+
+    /// <summary>
+    /// A popup is placed at the top of the topmost band only when it opens. Since the popup is kept open,
+    /// any topmost window activated later (another always-on-top tool, the taskbar, a full-screen player)
+    /// stayed above it and the translation appeared behind other windows. Re-assert the z-order on every
+    /// show: ball first, then the popup above it. SetWindowPos with NOMOVE|NOSIZE|NOACTIVATE only touches
+    /// the z-order, so it costs none of the window recreation the kept-open popup avoids.
+    /// </summary>
+    private void BringToTopmostFront()
+    {
+        RaiseTopmost(new WindowInteropHelper(this).Handle);
+        if (PresentationSource.FromVisual(PopupRoot) is HwndSource popupSource)
+            RaiseTopmost(popupSource.Handle);
+    }
+
+    private static void RaiseTopmost(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return;
+        var HWND_TOPMOST = new IntPtr(-1);
+        const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 
     /// <summary>Popup placement is only computed on open; nudge it so the panel follows the ball.</summary>
@@ -483,9 +507,6 @@ public partial class BallWindow : Window
         if (_currentVisualState == state && state != BallVisualState.LongProcessing)
             return;
 
-        if (state == BallVisualState.PreviewReady)
-            _heldSwirlAngle = NormalizeAngle(SwirlRotorRotation.Angle);
-
         var previousState = _currentVisualState;
         var preserveSwirl = IsSwirlContext(previousState) && IsSwirlContext(state);
         var exitSwirlToIdle = IsSwirlContext(previousState) && state == BallVisualState.Idle;
@@ -501,8 +522,8 @@ public partial class BallWindow : Window
             TransitionToNeutral(previousState);
         else
             SettleOuterIconLayer();
-        ApplyBallState(state);
-        if (state == BallVisualState.LongProcessing || BallRoot.IsMouseOver || PopupRoot.IsMouseOver)
+        ApplyBallState(state, previousState);
+        if (state == BallVisualState.LongProcessing || IsPointerOverBall)
             ApplyHoverOverlay();
     }
 
@@ -512,6 +533,8 @@ public partial class BallWindow : Window
             or BallVisualState.LongProcessing
             or BallVisualState.PreviewReady;
     }
+
+    private bool IsPointerOverBall => BallRoot.IsMouseOver || PopupRoot.IsMouseOver;
 
     private bool _cachedTextIsTransient;
 
@@ -526,14 +549,12 @@ public partial class BallWindow : Window
         SetBallState(string.IsNullOrWhiteSpace(_cachedOriginalText) ? BallVisualState.Idle : BallVisualState.TextSelected);
     }
 
-    private void ApplyBallState(BallVisualState state)
+    private void ApplyBallState(BallVisualState state, BallVisualState previousState)
     {
         switch (state)
         {
             case BallVisualState.Idle:
-                AnimatePetalColor(CurrentStaticColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
-                AnimateSwirlColor(CurrentSwirlColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
-                AnimateRotorOpacity(1, 0, NeutralDuration);
+                AnimateColor(CurrentColor(), IdleColor, ColorDuration, SmoothInOut);
                 break;
             case BallVisualState.TextSelected:
                 StartTextSelectedAnimation(weakened: false);
@@ -542,11 +563,10 @@ public partial class BallWindow : Window
                 StartTextSelectedAnimation(weakened: true);
                 break;
             case BallVisualState.LongProcessing:
-                AnimatePetalColor(CurrentStaticColor(), LongProcessingColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
                 StartLongProcessingAnimation();
                 break;
             case BallVisualState.PreviewReady:
-                StartPreviewReadyAnimation();
+                StartPreviewReadyAnimation(wasSpinning: previousState == BallVisualState.LongProcessing);
                 break;
             case BallVisualState.Error:
                 StartErrorAnimation();
@@ -554,23 +574,24 @@ public partial class BallWindow : Window
         }
     }
 
-    private void ResetBallTransforms()
-    {
-        StaticRotor.Opacity = 1;
-        SwirlRotor.Opacity = 0;
-        BallIcon.Opacity = 1;
-        BallIconScale.ScaleX = 1;
-        BallIconScale.ScaleY = 1;
-        BallIconRotation.Angle = 0;
-        SwirlRotorRotation.Angle = 0;
-
-        ResetPetalTransforms(Petal1Scale, Petal1Skew, Petal1Rotation, Petal1Translate, 0);
-        ResetPetalTransforms(Petal2Scale, Petal2Skew, Petal2Rotation, Petal2Translate, 0);
-        ResetPetalTransforms(Petal3Scale, Petal3Skew, Petal3Rotation, Petal3Translate, 0);
-        ResetSwirlTransforms();
-    }
+    // ── 时长、姿态与缓动 ─────────────────────────────────────
 
     private static readonly TimeSpan NeutralDuration = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan ColorDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan LongProcessingSpinPeriod = TimeSpan.FromSeconds(2.8);
+    private const double HoverScale = 1.08;
+
+    /// <summary>TextSelectedSwirl pose of every petal (from the HTML preview morph).</summary>
+    private const double SwirlPoseX = -8.96;
+    private const double SwirlPoseY = -49.19;
+    private const double SwirlPoseAngle = 80;
+
+    private (RotateTransform rotation, TranslateTransform translate, ScaleTransform scale)[] SwirlPetalTransforms =>
+    [
+        (SwirlPetal1Rotation, SwirlPetal1Translate, SwirlPetal1Scale),
+        (SwirlPetal2Rotation, SwirlPetal2Translate, SwirlPetal2Scale),
+        (SwirlPetal3Rotation, SwirlPetal3Translate, SwirlPetal3Scale)
+    ];
 
     /// <summary>
     /// The outer icon layer (rotation + opacity) is owned by the uncertain state. Swirl-to-swirl changes
@@ -584,9 +605,9 @@ public partial class BallWindow : Window
     }
 
     /// <summary>
-    /// Moves every transform from wherever the previous state left it back to the neutral pose.
-    /// Unlike <see cref="ResetBallTransforms"/> this starts from the current on-screen values, so a state
-    /// change never produces a single-frame jump. The next state's animations override what they own.
+    /// Moves every transform from wherever the previous state left it back to the neutral pose, starting
+    /// from the current on-screen values so a state change never produces a single-frame jump. The next
+    /// state's animations override what they own.
     /// </summary>
     private void TransitionToNeutral(BallVisualState previousState)
     {
@@ -597,31 +618,13 @@ public partial class BallWindow : Window
         SettleRotation(BallIconRotation, forward: false, inMotion: previousState == BallVisualState.TextUncertain);
         SettleRotation(SwirlRotorRotation, forward: true, inMotion: previousState == BallVisualState.LongProcessing);
 
-        foreach (var (scale, skew, rotation, translate) in new[]
+        foreach (var (rotation, translate, scale) in SwirlPetalTransforms)
         {
-            (Petal1Scale, Petal1Skew, Petal1Rotation, Petal1Translate),
-            (Petal2Scale, Petal2Skew, Petal2Rotation, Petal2Translate),
-            (Petal3Scale, Petal3Skew, Petal3Rotation, Petal3Translate)
-        })
-        {
+            AnimateDoubleTo(rotation, RotateTransform.AngleProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(translate, TranslateTransform.XProperty, 0, d, SmoothInOut);
+            AnimateDoubleTo(translate, TranslateTransform.YProperty, 0, d, SmoothInOut);
             AnimateDoubleTo(scale, ScaleTransform.ScaleXProperty, 1, d, SmoothInOut);
             AnimateDoubleTo(scale, ScaleTransform.ScaleYProperty, 1, d, SmoothInOut);
-            AnimateDoubleTo(skew, SkewTransform.AngleXProperty, 0, d, SmoothInOut);
-            AnimateDoubleTo(rotation, RotateTransform.AngleProperty, 0, d, SmoothInOut);
-            AnimateDoubleTo(translate, TranslateTransform.XProperty, 0, d, SmoothInOut);
-            AnimateDoubleTo(translate, TranslateTransform.YProperty, 0, d, SmoothInOut);
-        }
-
-        foreach (var (rotation, translate) in new[]
-        {
-            (SwirlPetal1Rotation, SwirlPetal1Translate),
-            (SwirlPetal2Rotation, SwirlPetal2Translate),
-            (SwirlPetal3Rotation, SwirlPetal3Translate)
-        })
-        {
-            AnimateDoubleTo(rotation, RotateTransform.AngleProperty, 0, d, SmoothInOut);
-            AnimateDoubleTo(translate, TranslateTransform.XProperty, 0, d, SmoothInOut);
-            AnimateDoubleTo(translate, TranslateTransform.YProperty, 0, d, SmoothInOut);
         }
     }
 
@@ -664,6 +667,21 @@ public partial class BallWindow : Window
             DoubleAnim(current, target, duration, inMotion ? GentleOut : SmoothInOut));
     }
 
+    /// <summary>
+    /// Stops a spin where it is, without snapping to a symmetric pose: GentleOut starts with slope 1, so a
+    /// glide of speed × duration continues at the current speed and eases to rest. Used where the design
+    /// pauses the swirl in place (preview ready, copy confirm) instead of letting it settle.
+    /// </summary>
+    private void DecelerateRotation(RotateTransform rotation, double degreesPerSecond)
+    {
+        var duration = TimeSpan.FromMilliseconds(320);
+        var current = rotation.Angle;
+        TrackedBeginAnimation(rotation, RotateTransform.AngleProperty,
+            DoubleAnim(current, current + degreesPerSecond * duration.TotalSeconds, duration, GentleOut));
+    }
+
+    private static double LongProcessingSpinSpeed => 360 / LongProcessingSpinPeriod.TotalSeconds;
+
     internal static double NearestSymmetricAngle(double angle, bool forward)
     {
         const double step = 120;
@@ -676,61 +694,38 @@ public partial class BallWindow : Window
         return forward ? lower + step : lower;
     }
 
-    private Color CurrentStaticColor() => (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-
-    private Color CurrentSwirlColor() => (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? TextSelectedColor;
-
-    private static void ResetPetalTransforms(ScaleTransform scale, SkewTransform skew,
-        RotateTransform rotation, TranslateTransform translate, double baseAngle)
-    {
-        scale.ScaleX = 1;
-        scale.ScaleY = 1;
-        skew.AngleX = 0;
-        rotation.Angle = baseAngle;
-        translate.X = 0;
-        translate.Y = 0;
-    }
+    private Color CurrentColor() => (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
 
     // ── 动画生命周期 ─────────────────────────────────────────
 
     private void StartSwirlToIdleAnimation(bool swirlSpinning)
     {
         var dur = TimeSpan.FromMilliseconds(220);
+        var hovered = IsPointerOverBall;
 
-        // Everything starts from the current on-screen values: this exit can interrupt a fade-in
-        // that is still running, and snapping rotor opacity/colour here was a visible jump.
+        // Everything starts from the current on-screen values: this exit can interrupt a fade-in that is
+        // still running. It ends directly in the hover pose when the pointer is on the ball, so nothing has
+        // to be corrected after it finishes.
         SettleOuterIconLayer();
-        AnimatePetalColor(CurrentStaticColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
-        AnimateSwirlColor(CurrentSwirlColor(), IdleColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
+        AnimateColor(CurrentColor(), hovered ? HoverColor : IdleColor, ColorDuration, SmoothInOut);
         AnimateSwirlPetalsTo(0, 0, 0, dur, SmoothInOut);
         SettleRotation(SwirlRotorRotation, forward: true, inMotion: swirlSpinning);
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty,
-            DoubleAnim(BallIconScale.ScaleX, 1, TimeSpan.FromMilliseconds(180), EaseOut));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty,
-            DoubleAnim(BallIconScale.ScaleY, 1, TimeSpan.FromMilliseconds(180), EaseOut));
-        AnimateRotorOpacity(1, 0, dur);
-
-        ScheduleCompletion(dur, () =>
-        {
-            ResetBallTransforms();
-            SetPetalColor(IdleColor);
-            if (BallRoot.IsMouseOver || PopupRoot.IsMouseOver)
-                ApplyHoverOverlay();
-        });
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, hovered ? HoverScale : 1, ColorDuration, EaseOut);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, hovered ? HoverScale : 1, ColorDuration, EaseOut);
     }
 
     private void StopAnimations()
     {
-        foreach (var t in _completionTimers) t.Stop();
-        _completionTimers.Clear();
-        _loopDelayTimer?.Stop();
-        _loopDelayTimer = null;
+        // Invalidates completion callbacks of the animations being stopped.
+        _animationGeneration++;
+        _onAnimationsSettled = null;
+        _pendingAnimationCount = 0;
 
-        foreach (var (target, prop) in _activeAnimations)
+        foreach (var tracked in _activeAnimations)
         {
-            var currentValue = target.GetValue(prop);
-            BeginAnimation(target, prop, null);
-            target.SetValue(prop, currentValue);
+            var currentValue = tracked.Target.GetValue(tracked.Property);
+            BeginAnimation(tracked.Target, tracked.Property, null);
+            tracked.Target.SetValue(tracked.Property, currentValue);
         }
         _activeAnimations.Clear();
     }
@@ -815,18 +810,94 @@ public partial class BallWindow : Window
         }
     }
 
+    // ── 动画追踪 ─────────────────────────────────────────────
+
+    private sealed class TrackedAnimation(DependencyObject target, DependencyProperty property)
+    {
+        public DependencyObject Target { get; } = target;
+        public DependencyProperty Property { get; } = property;
+        public bool Pending { get; set; }
+    }
+
     private void TrackedBeginAnimation(DependencyObject target,
         DependencyProperty property, AnimationTimeline animation)
     {
-        _activeAnimations.RemoveAll(a => a.target == target && a.property == property);
+        ReleaseTracked(target, property);
+
+        var tracked = new TrackedAnimation(target, property);
+        if (animation.RepeatBehavior != RepeatBehavior.Forever)
+        {
+            tracked.Pending = true;
+            _pendingAnimationCount++;
+            var generation = _animationGeneration;
+            animation.Completed += (_, _) =>
+            {
+                if (generation != _animationGeneration || !tracked.Pending)
+                    return;
+                tracked.Pending = false;
+                _pendingAnimationCount--;
+                NotifyIfAnimationsSettled();
+            };
+        }
+
         BeginAnimation(target, property, animation);
-        _activeAnimations.Add((target, property));
+        _activeAnimations.Add(tracked);
     }
 
     private void ClearTrackedAnimation(DependencyObject target, DependencyProperty property)
     {
-        if (_activeAnimations.RemoveAll(a => a.target == target && a.property == property) > 0)
+        if (ReleaseTracked(target, property))
+        {
             BeginAnimation(target, property, null);
+            NotifyIfAnimationsSettled();
+        }
+    }
+
+    /// <summary>Forgets the tracked animation of a property; a replaced animation never raises Completed.</summary>
+    private bool ReleaseTracked(DependencyObject target, DependencyProperty property)
+    {
+        var released = false;
+        for (var i = _activeAnimations.Count - 1; i >= 0; i--)
+        {
+            var tracked = _activeAnimations[i];
+            if (tracked.Target != target || tracked.Property != property)
+                continue;
+            if (tracked.Pending)
+            {
+                tracked.Pending = false;
+                _pendingAnimationCount--;
+            }
+            _activeAnimations.RemoveAt(i);
+            released = true;
+        }
+        return released;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="callback"/> once every finite animation started since the last state change has
+    /// finished. Driven by the animation clocks themselves, unlike the DispatcherTimers this replaced, which
+    /// guessed the end time and could fire a frame early or late. A state change cancels the callback.
+    /// </summary>
+    private void OnAnimationsSettled(Action callback)
+    {
+        _onAnimationsSettled = callback;
+        if (_pendingAnimationCount == 0)
+        {
+            var generation = _animationGeneration;
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (generation == _animationGeneration)
+                    NotifyIfAnimationsSettled();
+            });
+        }
+    }
+
+    private void NotifyIfAnimationsSettled()
+    {
+        if (_pendingAnimationCount > 0 || _onAnimationsSettled is not { } callback)
+            return;
+        _onAnimationsSettled = null;
+        callback();
     }
 
     private static void BeginAnimation(DependencyObject target,
@@ -846,19 +917,6 @@ public partial class BallWindow : Window
             default:
                 throw new InvalidOperationException($"Target {target.GetType().Name} does not support animation.");
         }
-    }
-
-    private void ScheduleCompletion(TimeSpan delay, Action callback)
-    {
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = delay };
-        _completionTimers.Add(timer);
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-            _completionTimers.Remove(timer);
-            callback();
-        };
-        timer.Start();
     }
 
     private void StartHoldTimer()
@@ -885,63 +943,25 @@ public partial class BallWindow : Window
     {
         _isLongPressActive = true;
         _isCopyGesturePending = false;
-        var currentColor = (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? TextSelectedColor;
-        AnimateSwirlColor(currentColor, PressedColor, TimeSpan.FromMilliseconds(120), EaseIn);
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty,
-            DoubleAnim(BallIconScale.ScaleX, 0.94, TimeSpan.FromMilliseconds(120), EaseIn));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty,
-            DoubleAnim(BallIconScale.ScaleY, 0.94, TimeSpan.FromMilliseconds(120), EaseIn));
+        var pressDuration = TimeSpan.FromMilliseconds(120);
+        AnimateColor(CurrentColor(), PressedColor, pressDuration, EaseIn);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, 0.94, pressDuration, EaseIn);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, 0.94, pressDuration, EaseIn);
     }
 
     private void ReleaseLongPressVisual()
     {
         _isLongPressActive = false;
         var targetColor = _copyReturnState == BallVisualState.PreviewReady ? SuccessColor : TextSelectedColor;
-        AnimateSwirlColor((SwirlPetal1.Fill as SolidColorBrush)?.Color ?? PressedColor,
-            targetColor, TimeSpan.FromMilliseconds(160), EaseOut);
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty,
-            DoubleAnim(BallIconScale.ScaleX, BallRoot.IsMouseOver ? 1.08 : 1, TimeSpan.FromMilliseconds(180), SoftSpring));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty,
-            DoubleAnim(BallIconScale.ScaleY, BallRoot.IsMouseOver ? 1.08 : 1, TimeSpan.FromMilliseconds(180), SoftSpring));
+        var restScale = BallRoot.IsMouseOver ? HoverScale : 1;
+        AnimateColor(CurrentColor(), targetColor, TimeSpan.FromMilliseconds(160), EaseOut);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, restScale, TimeSpan.FromMilliseconds(180), SoftSpring);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, restScale, TimeSpan.FromMilliseconds(180), SoftSpring);
     }
 
     // ── 颜色 ─────────────────────────────────────────────────
 
-    private void SetPetalColor(Color color)
-    {
-        SetPathFill(BallPetal1, color);
-        SetPathFill(BallPetal2, color);
-        SetPathFill(BallPetal3, color);
-        SetSwirlColor(color);
-    }
-
-    private void SetStaticPetalColor(Color color)
-    {
-        SetPathFill(BallPetal1, color);
-        SetPathFill(BallPetal2, color);
-        SetPathFill(BallPetal3, color);
-    }
-
-    private void SetSwirlColor(Color color)
-    {
-        SetPathFill(SwirlPetal1, color);
-        SetPathFill(SwirlPetal2, color);
-        SetPathFill(SwirlPetal3, color);
-    }
-
-    private void AnimatePetalColor(Color from, Color to, TimeSpan duration, KeySpline easing)
-    {
-        foreach (var petal in new[] { BallPetal1, BallPetal2, BallPetal3 })
-        {
-            var brush = PrepareAnimatedFill(petal, from);
-            var anim = new ColorAnimationUsingKeyFrames();
-            anim.KeyFrames.Add(new SplineColorKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            anim.KeyFrames.Add(new SplineColorKeyFrame(to, KeyTime.FromTimeSpan(duration), easing));
-            TrackedBeginAnimation(brush, SolidColorBrush.ColorProperty, anim);
-        }
-    }
-
-    private void AnimateSwirlColor(Color from, Color to, TimeSpan duration, KeySpline easing)
+    private void AnimateColor(Color from, Color to, TimeSpan duration, KeySpline easing)
     {
         foreach (var petal in new[] { SwirlPetal1, SwirlPetal2, SwirlPetal3 })
         {
@@ -951,300 +971,6 @@ public partial class BallWindow : Window
             anim.KeyFrames.Add(new SplineColorKeyFrame(to, KeyTime.FromTimeSpan(duration), easing));
             TrackedBeginAnimation(brush, SolidColorBrush.ColorProperty, anim);
         }
-    }
-
-    private static double NormalizeAngle(double angle)
-    {
-        var normalized = angle % 360;
-        return normalized < 0 ? normalized + 360 : normalized;
-    }
-
-    // ── Transform 动效辅助 ───────────────────────────────────
-
-    private static DoubleAnimationUsingKeyFrames DoubleAnim(double from, double to,
-        TimeSpan duration, KeySpline easing)
-    {
-        var anim = new DoubleAnimationUsingKeyFrames();
-        anim.KeyFrames.Add(new SplineDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(duration), easing));
-        return anim;
-    }
-
-    private void AnimatePetalCompress(ScaleTransform scale, SkewTransform skew,
-        TranslateTransform translate, double scaleX, double scaleY, double skewX,
-        double translateY, TimeSpan duration, KeySpline easing)
-    {
-        TrackedBeginAnimation(scale, ScaleTransform.ScaleXProperty, DoubleAnim(1, scaleX, duration, easing));
-        TrackedBeginAnimation(scale, ScaleTransform.ScaleYProperty, DoubleAnim(1, scaleY, duration, easing));
-        TrackedBeginAnimation(skew, SkewTransform.AngleXProperty, DoubleAnim(0, skewX, duration, easing));
-        TrackedBeginAnimation(translate, TranslateTransform.YProperty, DoubleAnim(0, translateY, duration, easing));
-    }
-
-    private void AnimateAllPetalsCompressed(double scaleX, double scaleY, double skewX,
-        double translateY, TimeSpan duration, KeySpline easing)
-    {
-        AnimatePetalCompress(Petal1Scale, Petal1Skew, Petal1Translate, scaleX, scaleY, skewX, translateY, duration, easing);
-        AnimatePetalCompress(Petal2Scale, Petal2Skew, Petal2Translate, scaleX, scaleY, skewX, translateY, duration, easing);
-        AnimatePetalCompress(Petal3Scale, Petal3Skew, Petal3Translate, scaleX, scaleY, skewX, translateY, duration, easing);
-    }
-
-    private void AnimateRotorOpacity(double staticTo, double swirlTo, TimeSpan duration)
-    {
-        TrackedBeginAnimation(StaticRotor, OpacityProperty,
-            DoubleAnim(StaticRotor.Opacity, staticTo, duration, SmoothInOut));
-        TrackedBeginAnimation(SwirlRotor, OpacityProperty,
-            DoubleAnim(SwirlRotor.Opacity, swirlTo, duration, SmoothInOut));
-    }
-
-    private static DoubleAnimation LinearDoubleAnim(double from, double to, TimeSpan duration)
-    {
-        return new DoubleAnimation(from, to, duration);
-    }
-
-    private void ResetSwirlTransforms()
-    {
-        SwirlPetal1Rotation.Angle = 0;
-        SwirlPetal2Rotation.Angle = 0;
-        SwirlPetal3Rotation.Angle = 0;
-        SwirlPetal1Translate.X = 0;
-        SwirlPetal1Translate.Y = 0;
-        SwirlPetal2Translate.X = 0;
-        SwirlPetal2Translate.Y = 0;
-        SwirlPetal3Translate.X = 0;
-        SwirlPetal3Translate.Y = 0;
-    }
-
-    // ── TextSelected / TextSelectedSwirl ──
-
-    private void StartTextSelectedAnimation(bool weakened)
-    {
-        var currentColor = SwirlRotor.Opacity > 0
-            ? (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? TextSelectedColor
-            : (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-        var targetColor = weakened ? TextUncertainColor : TextSelectedColor;
-        var dur = TimeSpan.FromMilliseconds(180);
-
-        AnimatePetalColor(currentColor, targetColor, dur, SmoothInOut);
-        AnimateSwirlColor(currentColor, targetColor, dur, SmoothInOut);
-
-        if (!weakened)
-        {
-            AnimateRotorOpacity(0, 1, TimeSpan.FromMilliseconds(220));
-            AnimateSwirlPetalsTo(-8.96, -49.19, 80, TimeSpan.FromMilliseconds(260), SmoothInOut);
-            return;
-        }
-
-        AnimateRotorOpacity(1, 0, TimeSpan.FromMilliseconds(160));
-        AnimateDoubleTo(BallIcon, OpacityProperty, 0.88, NeutralDuration, SmoothInOut);
-        var spinStart = BallIconRotation.Angle;
-        var uncertainSpin = DoubleAnim(spinStart, spinStart - 360, TimeSpan.FromSeconds(3.8), RollerCoaster);
-        uncertainSpin.RepeatBehavior = RepeatBehavior.Forever;
-        TrackedBeginAnimation(BallIconRotation, RotateTransform.AngleProperty, uncertainSpin);
-    }
-
-    private void ScheduleLoopStart(TimeSpan delay, Action startLoops)
-    {
-        _loopDelayTimer?.Stop();
-        _loopDelayTimer = new System.Windows.Threading.DispatcherTimer { Interval = delay };
-        _loopDelayTimer.Tick += (_, _) =>
-        {
-            _loopDelayTimer.Stop();
-            _loopDelayTimer = null;
-            startLoops();
-        };
-        _loopDelayTimer.Start();
-    }
-
-    // ── LongProcessing：TextSelectedSwirl + HoverOverlay + 2x spin ─────
-
-    private void StartLongProcessingAnimation()
-    {
-        AnimateSwirlColor(CurrentSwirlColor(), LongProcessingColor, TimeSpan.FromMilliseconds(180), SmoothInOut);
-        AnimateRotorOpacity(0, 1, TimeSpan.FromMilliseconds(180));
-        AnimateSwirlPetalsTo(-8.96, -49.19, 80, TimeSpan.FromMilliseconds(220), SmoothInOut);
-        ApplyHoverOverlay();
-        var currentAngle = NormalizeAngle(SwirlRotorRotation.Angle);
-        var spin = LinearDoubleAnim(currentAngle, currentAngle + 360, TimeSpan.FromSeconds(2.8));
-        spin.RepeatBehavior = RepeatBehavior.Forever;
-        TrackedBeginAnimation(SwirlRotorRotation, RotateTransform.AngleProperty, spin);
-    }
-
-    private void AnimateSwirlPetalsTo(double translateX, double translateY, double angle,
-        TimeSpan duration, KeySpline easing)
-    {
-        foreach (var (rotation, translate) in new[]
-        {
-            (SwirlPetal1Rotation, SwirlPetal1Translate),
-            (SwirlPetal2Rotation, SwirlPetal2Translate),
-            (SwirlPetal3Rotation, SwirlPetal3Translate)
-        })
-        {
-            TrackedBeginAnimation(translate, TranslateTransform.XProperty,
-                DoubleAnim(translate.X, translateX, duration, easing));
-            TrackedBeginAnimation(translate, TranslateTransform.YProperty,
-                DoubleAnim(translate.Y, translateY, duration, easing));
-            TrackedBeginAnimation(rotation, RotateTransform.AngleProperty,
-                DoubleAnim(rotation.Angle, angle, duration, easing));
-        }
-    }
-
-    // ── Pressed（对齐 pressed-compress&copied-rebound.html Demo 5）──
-
-    private void ApplyPressedVisual()
-    {
-        var currentColor = (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-        var dur = TimeSpan.FromMilliseconds(100);
-
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(1, 0.92, dur, EaseIn));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(1, 0.92, dur, EaseIn));
-        AnimatePetalColor(currentColor, PressedColor, dur, EaseIn);
-    }
-
-    private void ApplyReleaseVisual()
-    {
-        if (_isCopyConfirmPlaying)
-            return;
-
-        var dur = TimeSpan.FromMilliseconds(350);
-
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(0.92, 1, dur, SoftSpring));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(0.92, 1, dur, SoftSpring));
-        ScheduleCompletion(dur, () =>
-        {
-            RestoreBallState();
-        });
-    }
-
-    private bool CanStartCopyGesture()
-    {
-        return _currentVisualState is BallVisualState.TextSelected
-            or BallVisualState.PreviewReady
-            or BallVisualState.LongProcessing;
-    }
-
-    // ── Hover ──────────────────────────────────────────────
-
-    private void ApplyHoverOverlay()
-    {
-        if (_isCopyConfirmPlaying)
-            return;
-
-        var c = (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(BallIconScale.ScaleX, 1.08, TimeSpan.FromMilliseconds(160), GentleOut));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(BallIconScale.ScaleY, 1.08, TimeSpan.FromMilliseconds(160), GentleOut));
-        if (_currentVisualState == BallVisualState.Idle && c != HoverColor && c != PressedColor)
-            AnimatePetalColor(c, HoverColor, TimeSpan.FromMilliseconds(140), EaseOut);
-    }
-
-    private void RestoreHoverOverlay()
-    {
-        if (_isCopyConfirmPlaying)
-            return;
-
-        var c = (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, DoubleAnim(BallIconScale.ScaleX, 1, TimeSpan.FromMilliseconds(140), GentleOut));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, DoubleAnim(BallIconScale.ScaleY, 1, TimeSpan.FromMilliseconds(140), GentleOut));
-        if (_currentVisualState == BallVisualState.Idle && c == HoverColor)
-            AnimatePetalColor(c, IdleColor, TimeSpan.FromMilliseconds(140), EaseOut);
-    }
-
-    public void PlayCopyConfirm()
-    {
-        if (_isFeedbackAnimationPlaying)
-            return;
-
-        _copyReturnState = _copyReturnState == BallVisualState.PreviewReady
-            ? BallVisualState.PreviewReady
-            : BallVisualState.TextSelected;
-        _heldSwirlAngle = NormalizeAngle(SwirlRotorRotation.Angle);
-        StopAnimations();
-        var currentColor = (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? PressedColor;
-        _isFeedbackAnimationPlaying = true;
-        _isCopyConfirmPlaying = true;
-        var returnAt = TimeSpan.FromMilliseconds(420);
-        var returnDuration = TimeSpan.FromMilliseconds(260);
-        var returnColor = _copyReturnState == BallVisualState.PreviewReady
-            ? SuccessColor
-            : TextSelectedColor;
-
-        StaticRotor.Opacity = 0;
-        SwirlRotor.Opacity = 1;
-        SwirlRotorRotation.Angle = _heldSwirlAngle;
-        AnimateSwirlCopyConfirmPetals(returnAt, returnDuration);
-        AnimateSwirlCopyConfirmColor(currentColor, SuccessColor, returnColor, returnAt, returnDuration);
-
-        var scale = new DoubleAnimationUsingKeyFrames();
-        scale.KeyFrames.Add(new SplineDoubleKeyFrame(BallIconScale.ScaleX, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        scale.KeyFrames.Add(new SplineDoubleKeyFrame(0.92, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100)), EaseIn));
-        scale.KeyFrames.Add(new SplineDoubleKeyFrame(1.08, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), SoftSpring));
-        scale.KeyFrames.Add(new SplineDoubleKeyFrame(BallRoot.IsMouseOver ? 1.08 : 1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300)), SmoothInOut));
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, scale);
-        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, scale.Clone());
-
-        ScheduleCompletion(returnAt + returnDuration, () =>
-        {
-            _currentVisualState = _copyReturnState;
-            _isFeedbackAnimationPlaying = false;
-            _isCopyConfirmPlaying = false;
-            if (BallRoot.IsMouseOver || PopupRoot.IsMouseOver)
-                ApplyHoverOverlay();
-        });
-    }
-
-    private void AnimateSwirlCopyConfirmPetals(TimeSpan returnAt, TimeSpan returnDuration)
-    {
-        foreach (var (rotation, translate) in new[]
-        {
-            (SwirlPetal1Rotation, SwirlPetal1Translate),
-            (SwirlPetal2Rotation, SwirlPetal2Translate),
-            (SwirlPetal3Rotation, SwirlPetal3Translate)
-        })
-        {
-            var x = new DoubleAnimationUsingKeyFrames();
-            x.KeyFrames.Add(new SplineDoubleKeyFrame(translate.X, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            x.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), EaseIn));
-            x.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(returnAt)));
-            x.KeyFrames.Add(new SplineDoubleKeyFrame(-8.96, KeyTime.FromTimeSpan(returnAt + returnDuration), SoftSpring));
-
-            var y = new DoubleAnimationUsingKeyFrames();
-            y.KeyFrames.Add(new SplineDoubleKeyFrame(translate.Y, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            y.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), EaseIn));
-            y.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(returnAt)));
-            y.KeyFrames.Add(new SplineDoubleKeyFrame(-49.19, KeyTime.FromTimeSpan(returnAt + returnDuration), SoftSpring));
-
-            var r = new DoubleAnimationUsingKeyFrames();
-            r.KeyFrames.Add(new SplineDoubleKeyFrame(rotation.Angle, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            r.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), EaseIn));
-            r.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(returnAt)));
-            r.KeyFrames.Add(new SplineDoubleKeyFrame(80, KeyTime.FromTimeSpan(returnAt + returnDuration), SoftSpring));
-
-            TrackedBeginAnimation(translate, TranslateTransform.XProperty, x);
-            TrackedBeginAnimation(translate, TranslateTransform.YProperty, y);
-            TrackedBeginAnimation(rotation, RotateTransform.AngleProperty, r);
-        }
-    }
-
-    private void AnimateSwirlCopyConfirmColor(Color from, Color success, Color returnColor,
-        TimeSpan returnAt, TimeSpan returnDuration)
-    {
-        foreach (var petal in new[] { SwirlPetal1, SwirlPetal2, SwirlPetal3 })
-        {
-            var brush = PrepareAnimatedFill(petal, from);
-            var anim = new ColorAnimationUsingKeyFrames();
-            anim.KeyFrames.Add(new SplineColorKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            anim.KeyFrames.Add(new SplineColorKeyFrame(success, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(80)), EaseOut));
-            anim.KeyFrames.Add(new SplineColorKeyFrame(success, KeyTime.FromTimeSpan(returnAt)));
-            anim.KeyFrames.Add(new SplineColorKeyFrame(returnColor, KeyTime.FromTimeSpan(returnAt + returnDuration), SmoothInOut));
-            TrackedBeginAnimation(brush, SolidColorBrush.ColorProperty, anim);
-        }
-    }
-
-    private void SetPathFill(Path path, Color color)
-    {
-        if (path.Fill is SolidColorBrush oldBrush)
-            ClearTrackedAnimation(oldBrush, SolidColorBrush.ColorProperty);
-
-        path.Fill = new SolidColorBrush(color);
     }
 
     private SolidColorBrush PrepareAnimatedFill(Path path, Color color)
@@ -1264,39 +990,245 @@ public partial class BallWindow : Window
         return brush;
     }
 
+    private static double NormalizeAngle(double angle)
+    {
+        var normalized = angle % 360;
+        return normalized < 0 ? normalized + 360 : normalized;
+    }
+
+    // ── Transform 动效辅助 ───────────────────────────────────
+
+    private static DoubleAnimationUsingKeyFrames DoubleAnim(double from, double to,
+        TimeSpan duration, KeySpline easing)
+    {
+        var anim = new DoubleAnimationUsingKeyFrames();
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(duration), easing));
+        return anim;
+    }
+
+    private void AnimateSwirlPetalsTo(double translateX, double translateY, double angle,
+        TimeSpan duration, KeySpline easing)
+    {
+        foreach (var (rotation, translate, _) in SwirlPetalTransforms)
+        {
+            AnimateDoubleTo(translate, TranslateTransform.XProperty, translateX, duration, easing);
+            AnimateDoubleTo(translate, TranslateTransform.YProperty, translateY, duration, easing);
+            AnimateDoubleTo(rotation, RotateTransform.AngleProperty, angle, duration, easing);
+        }
+    }
+
+    private void AnimateSwirlPetalsToSwirlPose(TimeSpan duration, KeySpline easing) =>
+        AnimateSwirlPetalsTo(SwirlPoseX, SwirlPoseY, SwirlPoseAngle, duration, easing);
+
+    // ── TextSelected / TextSelectedSwirl ──
+
+    private void StartTextSelectedAnimation(bool weakened)
+    {
+        var targetColor = weakened ? TextUncertainColor : TextSelectedColor;
+        AnimateColor(CurrentColor(), targetColor, ColorDuration, SmoothInOut);
+
+        if (!weakened)
+        {
+            AnimateSwirlPetalsToSwirlPose(TimeSpan.FromMilliseconds(260), SmoothInOut);
+            return;
+        }
+
+        // Uncertain text keeps the resting logo (TransitionToNeutral already brought the petals back) and
+        // turns the whole icon slowly instead.
+        AnimateDoubleTo(BallIcon, OpacityProperty, 0.88, NeutralDuration, SmoothInOut);
+        var spinStart = BallIconRotation.Angle;
+        var uncertainSpin = DoubleAnim(spinStart, spinStart - 360, TimeSpan.FromSeconds(3.8), RollerCoaster);
+        uncertainSpin.RepeatBehavior = RepeatBehavior.Forever;
+        TrackedBeginAnimation(BallIconRotation, RotateTransform.AngleProperty, uncertainSpin);
+    }
+
+    // ── LongProcessing：TextSelectedSwirl + HoverOverlay + 2x spin ─────
+
+    private void StartLongProcessingAnimation()
+    {
+        AnimateColor(CurrentColor(), LongProcessingColor, ColorDuration, SmoothInOut);
+        AnimateSwirlPetalsToSwirlPose(TimeSpan.FromMilliseconds(220), SmoothInOut);
+        ApplyHoverOverlay();
+        var currentAngle = NormalizeAngle(SwirlRotorRotation.Angle);
+        var spin = new DoubleAnimation(currentAngle, currentAngle + 360, LongProcessingSpinPeriod)
+        {
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        TrackedBeginAnimation(SwirlRotorRotation, RotateTransform.AngleProperty, spin);
+    }
+
+    // ── Pressed（对齐 pressed-compress&copied-rebound.html Demo 5）──
+
+    private void ApplyPressedVisual()
+    {
+        var dur = TimeSpan.FromMilliseconds(100);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, 0.92, dur, EaseIn);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, 0.92, dur, EaseIn);
+        AnimateColor(CurrentColor(), PressedColor, dur, EaseIn);
+    }
+
+    private void ApplyReleaseVisual()
+    {
+        if (_isCopyConfirmPlaying)
+            return;
+
+        var dur = TimeSpan.FromMilliseconds(350);
+        var restScale = BallRoot.IsMouseOver ? HoverScale : 1;
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, restScale, dur, SoftSpring);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, restScale, dur, SoftSpring);
+        // The press darkened the petals; when the state does not change, RestoreBallState below leaves the
+        // colour alone, so release it here (it used to stay at the pressed colour after a click on Idle).
+        if (_currentVisualState == BallVisualState.Idle)
+            AnimateColor(CurrentColor(), IsPointerOverBall ? HoverColor : IdleColor, TimeSpan.FromMilliseconds(160), EaseOut);
+        OnAnimationsSettled(RestoreBallState);
+    }
+
+    private bool CanStartCopyGesture()
+    {
+        return _currentVisualState is BallVisualState.TextSelected
+            or BallVisualState.PreviewReady
+            or BallVisualState.LongProcessing;
+    }
+
+    // ── Hover ──────────────────────────────────────────────
+
+    private void ApplyHoverOverlay()
+    {
+        if (_isCopyConfirmPlaying)
+            return;
+
+        var c = CurrentColor();
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, HoverScale, TimeSpan.FromMilliseconds(160), GentleOut);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, HoverScale, TimeSpan.FromMilliseconds(160), GentleOut);
+        if (_currentVisualState == BallVisualState.Idle && c != HoverColor && c != PressedColor)
+            AnimateColor(c, HoverColor, TimeSpan.FromMilliseconds(140), EaseOut);
+    }
+
+    private void RestoreHoverOverlay()
+    {
+        if (_isCopyConfirmPlaying)
+            return;
+
+        var c = CurrentColor();
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, 1, TimeSpan.FromMilliseconds(140), GentleOut);
+        AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, 1, TimeSpan.FromMilliseconds(140), GentleOut);
+        if (_currentVisualState == BallVisualState.Idle && c == HoverColor)
+            AnimateColor(c, IdleColor, TimeSpan.FromMilliseconds(140), EaseOut);
+    }
+
+    public void PlayCopyConfirm()
+    {
+        if (_isFeedbackAnimationPlaying)
+            return;
+
+        var wasSpinning = _currentVisualState == BallVisualState.LongProcessing;
+        _copyReturnState = _copyReturnState == BallVisualState.PreviewReady
+            ? BallVisualState.PreviewReady
+            : BallVisualState.TextSelected;
+        StopAnimations();
+        var currentColor = CurrentColor();
+        _isFeedbackAnimationPlaying = true;
+        _isCopyConfirmPlaying = true;
+        var returnAt = TimeSpan.FromMilliseconds(420);
+        var returnDuration = TimeSpan.FromMilliseconds(260);
+        var returnColor = _copyReturnState == BallVisualState.PreviewReady
+            ? SuccessColor
+            : TextSelectedColor;
+
+        if (wasSpinning)
+            DecelerateRotation(SwirlRotorRotation, LongProcessingSpinSpeed);
+        AnimateSwirlCopyConfirmPetals(returnAt, returnDuration);
+        AnimateSwirlCopyConfirmColor(currentColor, SuccessColor, returnColor, returnAt, returnDuration);
+
+        var scale = new DoubleAnimationUsingKeyFrames();
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(BallIconScale.ScaleX, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(0.92, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100)), EaseIn));
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(HoverScale, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), SoftSpring));
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(BallRoot.IsMouseOver ? HoverScale : 1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300)), SmoothInOut));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, scale);
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, scale.Clone());
+
+        OnAnimationsSettled(() =>
+        {
+            _currentVisualState = _copyReturnState;
+            _isFeedbackAnimationPlaying = false;
+            _isCopyConfirmPlaying = false;
+            if (IsPointerOverBall)
+                ApplyHoverOverlay();
+        });
+    }
+
+    private void AnimateSwirlCopyConfirmPetals(TimeSpan returnAt, TimeSpan returnDuration)
+    {
+        foreach (var (rotation, translate, _) in SwirlPetalTransforms)
+        {
+            TrackedBeginAnimation(translate, TranslateTransform.XProperty,
+                CompressAndRebound(translate.X, SwirlPoseX, returnAt, returnDuration));
+            TrackedBeginAnimation(translate, TranslateTransform.YProperty,
+                CompressAndRebound(translate.Y, SwirlPoseY, returnAt, returnDuration));
+            TrackedBeginAnimation(rotation, RotateTransform.AngleProperty,
+                CompressAndRebound(rotation.Angle, SwirlPoseAngle, returnAt, returnDuration));
+        }
+    }
+
+    /// <summary>Copy confirm: snap to the resting logo, hold, then spring back into the swirl pose.</summary>
+    private static DoubleAnimationUsingKeyFrames CompressAndRebound(double from, double swirlValue,
+        TimeSpan returnAt, TimeSpan returnDuration)
+    {
+        var anim = new DoubleAnimationUsingKeyFrames();
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), EaseIn));
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(returnAt)));
+        anim.KeyFrames.Add(new SplineDoubleKeyFrame(swirlValue, KeyTime.FromTimeSpan(returnAt + returnDuration), SoftSpring));
+        return anim;
+    }
+
+    private void AnimateSwirlCopyConfirmColor(Color from, Color success, Color returnColor,
+        TimeSpan returnAt, TimeSpan returnDuration)
+    {
+        foreach (var petal in new[] { SwirlPetal1, SwirlPetal2, SwirlPetal3 })
+        {
+            var brush = PrepareAnimatedFill(petal, from);
+            var anim = new ColorAnimationUsingKeyFrames();
+            anim.KeyFrames.Add(new SplineColorKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            anim.KeyFrames.Add(new SplineColorKeyFrame(success, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(80)), EaseOut));
+            anim.KeyFrames.Add(new SplineColorKeyFrame(success, KeyTime.FromTimeSpan(returnAt)));
+            anim.KeyFrames.Add(new SplineColorKeyFrame(returnColor, KeyTime.FromTimeSpan(returnAt + returnDuration), SmoothInOut));
+            TrackedBeginAnimation(brush, SolidColorBrush.ColorProperty, anim);
+        }
+    }
+
     // ── Error（对齐 error-offset.html）──────────────────────
 
     private void StartErrorAnimation()
     {
-        var currentColor = (BallPetal1.Fill as SolidColorBrush)?.Color ?? IdleColor;
         var dur = TimeSpan.FromMilliseconds(240);
-
-        AnimatePetalColor(currentColor, ErrorColor, dur, SmoothInOut);
-        AnimateRotorOpacity(1, 0, TimeSpan.FromMilliseconds(120));
+        AnimateColor(CurrentColor(), ErrorColor, dur, SmoothInOut);
 
         // 第二瓣轻微错位，缩放 0.88
-        TrackedBeginAnimation(Petal2Rotation, RotateTransform.AngleProperty, DoubleAnim(Petal2Rotation.Angle, -4, dur, SmoothInOut));
-        TrackedBeginAnimation(Petal2Scale, ScaleTransform.ScaleXProperty, DoubleAnim(Petal2Scale.ScaleX, 0.88, dur, SmoothInOut));
-        TrackedBeginAnimation(Petal2Scale, ScaleTransform.ScaleYProperty, DoubleAnim(Petal2Scale.ScaleY, 0.88, dur, SmoothInOut));
+        AnimateDoubleTo(SwirlPetal2Rotation, RotateTransform.AngleProperty, -4, dur, SmoothInOut);
+        AnimateDoubleTo(SwirlPetal2Scale, ScaleTransform.ScaleXProperty, 0.88, dur, SmoothInOut);
+        AnimateDoubleTo(SwirlPetal2Scale, ScaleTransform.ScaleYProperty, 0.88, dur, SmoothInOut);
 
         // 第三瓣 0.05s 轻微跟随
         var delay = TimeSpan.FromMilliseconds(50);
-        var anim3 = DoubleAnim(Petal3Rotation.Angle, 2, dur - delay, SmoothInOut);
+        var anim3 = DoubleAnim(SwirlPetal3Rotation.Angle, 2, dur - delay, SmoothInOut);
         anim3.BeginTime = delay;
-        TrackedBeginAnimation(Petal3Rotation, RotateTransform.AngleProperty, anim3);
+        TrackedBeginAnimation(SwirlPetal3Rotation, RotateTransform.AngleProperty, anim3);
     }
 
-    // ── PreviewReady：保持漩涡态，原地暂停 + 完成脉冲 ─────
+    // ── PreviewReady：保持漩涡态，原地减速暂停 + 完成脉冲 ─────
 
-    private void StartPreviewReadyAnimation()
+    private void StartPreviewReadyAnimation(bool wasSpinning)
     {
-        var currentColor = (SwirlPetal1.Fill as SolidColorBrush)?.Color ?? TextSelectedColor;
         var dur = TimeSpan.FromMilliseconds(260);
 
-        SwirlRotorRotation.Angle = _heldSwirlAngle;
-        AnimateRotorOpacity(0, 1, TimeSpan.FromMilliseconds(160));
-        AnimateSwirlPetalsTo(-8.96, -49.19, 80, TimeSpan.FromMilliseconds(180), SmoothInOut);
-        AnimateSwirlColor(currentColor, SuccessColor, TimeSpan.FromMilliseconds(180), EaseOut);
+        // Coming from LongProcessing the swirl was spinning; it used to stop dead on the spot.
+        if (wasSpinning)
+            DecelerateRotation(SwirlRotorRotation, LongProcessingSpinSpeed);
+        AnimateSwirlPetalsToSwirlPose(TimeSpan.FromMilliseconds(180), SmoothInOut);
+        AnimateColor(CurrentColor(), SuccessColor, ColorDuration, EaseOut);
 
         var scale = new DoubleAnimationUsingKeyFrames();
         scale.KeyFrames.Add(new SplineDoubleKeyFrame(BallIconScale.ScaleX, KeyTime.FromTimeSpan(TimeSpan.Zero)));
@@ -1371,7 +1303,6 @@ public partial class BallWindow : Window
             _copyReturnState = _currentVisualState == BallVisualState.PreviewReady
                 ? BallVisualState.PreviewReady
                 : BallVisualState.TextSelected;
-            _heldSwirlAngle = NormalizeAngle(SwirlRotorRotation.Angle);
             _isCopyGesturePending = true;
             StartHoldTimer();
         }
@@ -1456,6 +1387,9 @@ public partial class BallWindow : Window
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);

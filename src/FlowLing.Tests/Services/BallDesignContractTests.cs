@@ -84,7 +84,9 @@ public class BallDesignContractTests
 
         Assert.Contains("x:Name=\"SwirlPetal1Translate\" X=\"0\" Y=\"0\"", xaml);
         Assert.Contains("x:Name=\"SwirlPetal1Rotation\" Angle=\"0\"", xaml);
-        Assert.Contains("AnimateSwirlPetalsTo(-8.96, -49.19, 80", source);
+        Assert.Contains("SwirlPoseX = -8.96", source);
+        Assert.Contains("SwirlPoseY = -49.19", source);
+        Assert.Contains("SwirlPoseAngle = 80", source);
     }
 
     [Fact]
@@ -106,14 +108,15 @@ public class BallDesignContractTests
     {
         var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));
 
-        var textSelected = MethodBlock(source, "StartTextSelectedAnimation", "ScheduleLoopStart");
-        var longProcessing = MethodBlock(source, "StartLongProcessingAnimation", "private void AnimateSwirlPetalsTo");
+        var textSelected = MethodBlock(source, "StartTextSelectedAnimation", "private void StartLongProcessingAnimation");
+        var longProcessing = MethodBlock(source, "StartLongProcessingAnimation", "private void ApplyPressedVisual");
 
-        Assert.Contains("AnimateSwirlPetalsTo(-8.96, -49.19, 80", textSelected);
+        Assert.Contains("AnimateSwirlPetalsToSwirlPose(", textSelected);
         Assert.DoesNotContain("SwirlRotorRotation", textSelected);
 
-        Assert.Contains("AnimateSwirlPetalsTo(-8.96, -49.19, 80", longProcessing);
-        Assert.Contains("TimeSpan.FromSeconds(2.8)", longProcessing);
+        Assert.Contains("AnimateSwirlPetalsToSwirlPose(", longProcessing);
+        Assert.Contains("LongProcessingSpinPeriod = TimeSpan.FromSeconds(2.8)", source);
+        Assert.Contains("LongProcessingSpinPeriod", longProcessing);
         Assert.Contains("SwirlRotorRotation", longProcessing);
         Assert.Contains("ApplyHoverOverlay();", longProcessing);
     }

@@ -57,6 +57,33 @@ public class BallAnimationContinuityTests
     }
 
     [Fact]
+    public void Icon_is_a_single_layer_so_state_changes_never_cross_fade()
+    {
+        // Regression: a static and a swirl copy of the logo were cross-faded; mid-fade both were half
+        // transparent and the icon visibly dimmed on every state change.
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));
+        var xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml"));
+
+        Assert.DoesNotContain("StaticRotor", xaml);
+        Assert.DoesNotContain("StaticRotor", source);
+        Assert.DoesNotContain("SwirlRotor\" Opacity", xaml);
+        Assert.Contains("<BitmapCache", xaml);
+    }
+
+    [Fact]
+    public void Completions_follow_animation_clocks_and_spins_decelerate_into_preview()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));
+        var start = source.IndexOf("private void StartPreviewReadyAnimation", StringComparison.Ordinal);
+        var preview = source[start..source.IndexOf("private BallVisualState GetHintState", start, StringComparison.Ordinal)];
+
+        Assert.DoesNotContain("ScheduleCompletion", source);
+        Assert.Contains("animation.Completed +=", source);
+        Assert.Contains("DecelerateRotation(SwirlRotorRotation", preview);
+        Assert.DoesNotContain("SwirlRotorRotation.Angle =", preview);
+    }
+
+    [Fact]
     public void Popup_window_is_kept_open_and_only_faded()
     {
         var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));
