@@ -7,6 +7,14 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
+
+# NativeAOT locates the linker via vcvarsall.bat, which calls vswhere.exe by bare name.
+# Without the VS Installer folder on PATH its error text leaks into the link command.
+$vsInstallerDir = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer"
+if ((Test-Path -LiteralPath (Join-Path $vsInstallerDir "vswhere.exe")) -and
+    -not (($env:PATH -split ';') -contains $vsInstallerDir)) {
+    $env:PATH = "$vsInstallerDir;$env:PATH"
+}
 $publishRoot = Join-Path $repoRoot "publish\community-rc"
 $stagingRoot = Join-Path $publishRoot "staging"
 $packageRoot = Join-Path $stagingRoot "FlowLing"

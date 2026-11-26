@@ -137,13 +137,13 @@ public class UiaWorkerClientTests
             "powershell.exe",
             "-NoProfile -Command \"Start-Sleep -Seconds 10\"",
             idleLifetime: TimeSpan.FromSeconds(5),
-            timeoutCooldown: TimeSpan.FromMilliseconds(100),
+            timeoutCooldown: TimeSpan.FromMilliseconds(300),
             maxTimeoutCooldown: TimeSpan.FromSeconds(5));
 
         await client.CaptureAsync(new IntPtr(1234), useDeepSearch: true, timeoutMs: 50);
-        await Task.Delay(150);
+        await Task.Delay(350);
         await client.CaptureAsync(new IntPtr(1234), useDeepSearch: true, timeoutMs: 50);
-        await Task.Delay(150);
+        await Task.Delay(350);
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var third = await client.CaptureAsync(new IntPtr(1234), useDeepSearch: true, timeoutMs: 50);
@@ -164,13 +164,13 @@ public class UiaWorkerClientTests
             "powershell.exe",
             "-NoProfile -Command \"Start-Sleep -Seconds 10\"",
             idleLifetime: TimeSpan.FromSeconds(5),
-            timeoutCooldown: TimeSpan.FromMilliseconds(100),
+            timeoutCooldown: TimeSpan.FromMilliseconds(300),
             maxTimeoutCooldown: TimeSpan.FromSeconds(5));
 
         await client.CaptureAsync(new IntPtr(1234), useDeepSearch: true, timeoutMs: 50);
-        await Task.Delay(150);
+        await Task.Delay(350);
         await client.CaptureAsync(new IntPtr(5678), useDeepSearch: true, timeoutMs: 50);
-        await Task.Delay(150);
+        await Task.Delay(350);
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var third = await client.CaptureAsync(new IntPtr(9012), useDeepSearch: true, timeoutMs: 50);
