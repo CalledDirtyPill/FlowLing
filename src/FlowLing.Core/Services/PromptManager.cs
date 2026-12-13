@@ -30,12 +30,9 @@ public class PromptManager
             AlternateTargetLanguageCode: ToLanguageCode(alternate));
     }
 
-    public TranslationRequest CreateMainPanelTranslationRequest(string sourceText, string? context)
+    public TranslationRequest CreateMainPanelTranslationRequest(string sourceText)
     {
-        var stylePrompt = !string.IsNullOrWhiteSpace(context) &&
-            _config.ContextOverrides.TryGetValue(context, out var overridePrompt)
-                ? overridePrompt
-                : _config.MainPanelTranslatePrompt;
+        var stylePrompt = _config.MainPanelTranslatePrompt;
         var (_, targetLanguage) = BuildLanguageDirection(sourceText);
         var alternate = GetAlternateLanguage(targetLanguage);
         return new TranslationRequest(
@@ -45,7 +42,6 @@ public class PromptManager
             JoinPrompt(stylePrompt, TranslationProtocol.SystemPrompt),
             TargetLanguageCode: ToLanguageCode(targetLanguage),
             Mode: TranslationMode.MainPanel,
-            ContextCode: ToContextCode(context),
             MaxOutputTokens: TranslationTokenBudget.Calculate(sourceText, TranslationMode.MainPanel),
             AlternateTargetLanguage: alternate,
             AlternateTargetLanguageCode: ToLanguageCode(alternate));
@@ -98,18 +94,6 @@ public class PromptManager
             "russian" => "ru",
             "arabic" => "ar",
             var normalized => normalized
-        };
-    }
-
-    private static string? ToContextCode(string? context)
-    {
-        return context switch
-        {
-            "技术文档" => "technical",
-            "学术论文" => "academic",
-            "医学" => "medical",
-            "法律" => "legal",
-            _ => null
         };
     }
 
@@ -301,18 +285,4 @@ public class PromptManager
         _config.MainPanelTranslatePrompt = prompt;
     }
 
-    public void SetContextOverride(string context, string prompt)
-    {
-        _config.ContextOverrides[context] = prompt;
-    }
-
-    public void RemoveContextOverride(string context)
-    {
-        _config.ContextOverrides.Remove(context);
-    }
-
-    public IReadOnlyDictionary<string, string> GetContextOverrides()
-    {
-        return _config.ContextOverrides.AsReadOnly();
-    }
 }

@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">종료</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">번역하다</system:String>
     <system:String x:Key="MainPanel.Source">소스 텍스트</system:String>
-    <system:String x:Key="MainPanel.Context">맥락</system:String>
-    <system:String x:Key="MainPanel.Context.General">일반</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">기술 문서</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">학술 논문</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">의료</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">법적</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">이 번역의 모델</system:String>
     <system:String x:Key="MainPanel.Clear">지우기</system:String>
     <system:String x:Key="MainPanel.Output">번역</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">엔드포인트</system:String>
     <system:String x:Key="Settings.Models.ApiKey">API 키</system:String>
     <system:String x:Key="Settings.Models.ModelName">모델명</system:String>
-    <system:String x:Key="Settings.Models.Local">지역모델</system:String>
     <system:String x:Key="Settings.Models.DraftHint">모델 편집 내용은 적용을 선택할 때까지 초안으로 유지됩니다.</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">모델 구성 “{0}”을(를) 삭제하시겠습니까?&#10;&#10;실제 모델은 삭제되지 않습니다. 적용을 선택하면 변경 사항이 저장됩니다.</system:String>
     <system:String x:Key="Settings.Models.Preset">공급자 프리셋</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">연결 테스트</system:String>
     <system:String x:Key="Settings.Models.Testing">테스트 중…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">연결됨 · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">{0}(으)로 자동 보완했습니다</system:String>
     <system:String x:Key="Settings.Models.TestFailed">연결 실패: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">떠다니는 공</system:String>
     <system:String x:Key="Settings.Ball.Title">떠다니는 공</system:String>

@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">退出</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">翻譯</system:String>
     <system:String x:Key="MainPanel.Source">原始文字</system:String>
-    <system:String x:Key="MainPanel.Context">背景</system:String>
-    <system:String x:Key="MainPanel.Context.General">一般</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">技術文件</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">學術論文</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">醫療</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">法律</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">此翻譯的模型</system:String>
     <system:String x:Key="MainPanel.Clear">清除</system:String>
     <system:String x:Key="MainPanel.Output">翻譯</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">端點</system:String>
     <system:String x:Key="Settings.Models.ApiKey">API金鑰</system:String>
     <system:String x:Key="Settings.Models.ModelName">型號名稱</system:String>
-    <system:String x:Key="Settings.Models.Local">本地模型</system:String>
     <system:String x:Key="Settings.Models.DraftHint">模型編輯仍為草稿，直到您選擇「套用」。</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">刪除模型配置“{0}”？&#10;&#10;這不會刪除實際模型。選擇“應用”後，變更將被儲存。</system:String>
     <system:String x:Key="Settings.Models.Preset">服務商預設</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">測試連線</system:String>
     <system:String x:Key="Settings.Models.Testing">正在測試…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">連線成功 · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">已自動補全為 {0}</system:String>
     <system:String x:Key="Settings.Models.TestFailed">連線失敗：{0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">浮球</system:String>
     <system:String x:Key="Settings.Ball.Title">浮球</system:String>

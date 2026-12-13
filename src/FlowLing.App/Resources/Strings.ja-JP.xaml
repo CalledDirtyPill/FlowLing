@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">終了</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">翻訳する</system:String>
     <system:String x:Key="MainPanel.Source">ソーステキスト</system:String>
-    <system:String x:Key="MainPanel.Context">コンテキスト</system:String>
-    <system:String x:Key="MainPanel.Context.General">一般</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">技術文書</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">学術論文</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">医療</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">法的</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">この翻訳のモデル</system:String>
     <system:String x:Key="MainPanel.Clear">クリア</system:String>
     <system:String x:Key="MainPanel.Output">翻訳</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">エンドポイント</system:String>
     <system:String x:Key="Settings.Models.ApiKey">APIキー</system:String>
     <system:String x:Key="Settings.Models.ModelName">機種名</system:String>
-    <system:String x:Key="Settings.Models.Local">ローカルモデル</system:String>
     <system:String x:Key="Settings.Models.DraftHint">モデルの編集は、「適用」を選択するまでドラフトのままです。</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">モデル構成「{0}」を削除しますか?&#10;&#10;実際のモデルは削除されません。 「適用」を選択すると、変更が保存されます。</system:String>
     <system:String x:Key="Settings.Models.Preset">プロバイダーのプリセット</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">接続テスト</system:String>
     <system:String x:Key="Settings.Models.Testing">テスト中…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">接続成功 · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">{0} に補完しました</system:String>
     <system:String x:Key="Settings.Models.TestFailed">接続に失敗しました: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">フローティングボール</system:String>
     <system:String x:Key="Settings.Ball.Title">フローティングボール</system:String>

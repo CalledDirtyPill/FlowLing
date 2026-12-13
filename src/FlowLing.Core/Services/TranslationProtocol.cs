@@ -60,11 +60,8 @@ public static class TranslationProtocol
         var alt = string.IsNullOrWhiteSpace(request.AlternateTargetLanguageCode)
             ? ""
             : $"; alt={request.AlternateTargetLanguageCode}";
-        var context = string.IsNullOrWhiteSpace(request.ContextCode)
-            ? ""
-            : $"; context={request.ContextCode}";
         return
-            $"target={request.TargetLanguageCode}; mode={mode}{alt}{context}\n" +
+            $"target={request.TargetLanguageCode}; mode={mode}{alt}\n" +
             $"text={JsonSerializer.Serialize(request.SourceText, TextSerializerOptions)}";
     }
 

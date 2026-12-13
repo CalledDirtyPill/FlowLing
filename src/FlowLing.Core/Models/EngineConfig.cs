@@ -7,6 +7,10 @@ public class EngineConfig
     public string? Endpoint { get; set; }
     public string? ApiKey { get; set; }
     public string Model { get; set; } = "";
+    /// <summary>
+    /// Legacy: once meant "use Ollama's native /api/generate protocol". Every engine now speaks the
+    /// OpenAI-compatible API (Ollama included, at /v1); <c>ConfigManager</c> migrates configs that set it.
+    /// </summary>
     public bool IsLocal { get; set; }
     public bool UseStructuredOutput { get; set; } = true;
 

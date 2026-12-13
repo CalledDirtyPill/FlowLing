@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">Exit</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">Translate</system:String>
     <system:String x:Key="MainPanel.Source">Source text</system:String>
-    <system:String x:Key="MainPanel.Context">Context</system:String>
-    <system:String x:Key="MainPanel.Context.General">General</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">Technical documentation</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">Academic paper</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">Medical</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">Legal</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">Model for this translation</system:String>
     <system:String x:Key="MainPanel.Clear">Clear</system:String>
     <system:String x:Key="MainPanel.Output">Translation</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">Endpoint</system:String>
     <system:String x:Key="Settings.Models.ApiKey">API Key</system:String>
     <system:String x:Key="Settings.Models.ModelName">Model name</system:String>
-    <system:String x:Key="Settings.Models.Local">Local model</system:String>
     <system:String x:Key="Settings.Models.DraftHint">Model edits remain drafts until you select Apply.</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">Delete the model configuration “{0}”?&#10;&#10;This does not delete the actual model. The change is saved after you select Apply.</system:String>
     <system:String x:Key="Settings.Models.Preset">Provider preset</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">Test connection</system:String>
     <system:String x:Key="Settings.Models.Testing">Testing…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">Connected · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">Endpoint set to {0}.</system:String>
     <system:String x:Key="Settings.Models.TestFailed">Connection failed: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">Floating ball</system:String>
     <system:String x:Key="Settings.Ball.Title">Floating ball</system:String>

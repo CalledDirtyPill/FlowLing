@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">Esci</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">Traduci</system:String>
     <system:String x:Key="MainPanel.Source">Testo di origine</system:String>
-    <system:String x:Key="MainPanel.Context">Contesto</system:String>
-    <system:String x:Key="MainPanel.Context.General">Generale</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">Documentazione tecnica</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">Documento accademico</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">Medico</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">Legale</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">Modello per questa traduzione</system:String>
     <system:String x:Key="MainPanel.Clear">Chiaro</system:String>
     <system:String x:Key="MainPanel.Output">Traduzione</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">Punto finale</system:String>
     <system:String x:Key="Settings.Models.ApiKey">Chiave API</system:String>
     <system:String x:Key="Settings.Models.ModelName">Nome del modello</system:String>
-    <system:String x:Key="Settings.Models.Local">Modello locale</system:String>
     <system:String x:Key="Settings.Models.DraftHint">Le modifiche al modello rimangono bozze finché non selezioni Applica.</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">Eliminare la configurazione del modello &quot;{0}&quot;?&#10;&#10;Ciò non elimina il modello reale. La modifica viene salvata dopo aver selezionato Applica.</system:String>
     <system:String x:Key="Settings.Models.Preset">Preimpostazione del provider</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">Verifica connessione</system:String>
     <system:String x:Key="Settings.Models.Testing">Verifica in corso…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">Connesso · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">Indirizzo impostato su {0}.</system:String>
     <system:String x:Key="Settings.Models.TestFailed">Connessione non riuscita: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">Palla galleggiante</system:String>
     <system:String x:Key="Settings.Ball.Title">Palla galleggiante</system:String>

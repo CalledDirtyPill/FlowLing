@@ -46,8 +46,8 @@ public static class ProviderPresets
         new ProviderPreset("siliconflow", "SiliconFlow", "https://api.siliconflow.cn/v1", "",
             ExtraBody: """{"enable_thinking":false}""",
             HostSuffixes: new[] { "api.siliconflow.cn", "api.siliconflow.com" }),
-        new ProviderPreset("ollama", "Ollama", "http://localhost:11434", "qwen2.5:7b",
-            IsLocal: true, RequiresApiKey: false),
+        new ProviderPreset("ollama", "Ollama", "http://localhost:11434/v1", "qwen2.5:7b",
+            RequiresApiKey: false),
         new ProviderPreset("lmstudio", "LM Studio", "http://localhost:1234/v1", "",
             RequiresApiKey: false),
     };
@@ -70,7 +70,7 @@ public static class ProviderPresets
         if (explicitPreset is not null)
             return explicitPreset;
 
-        if (!config.IsLocal && Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var endpoint))
+        if (Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var endpoint))
         {
             var host = endpoint.Host;
             var byHost = All.FirstOrDefault(p => p.HostSuffixes?.Any(suffix =>
@@ -86,4 +86,39 @@ public static class ProviderPresets
 
     public static bool IsLoopbackEndpoint(string? endpoint) =>
         Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.IsLoopback;
+
+    /// <summary>
+    /// A server on this machine or the local network (llama.cpp, Ollama, LM Studio, vLLM on a LAN box),
+    /// as opposed to a cloud vendor: loopback, private IPv4 ranges, link-local, or a single-label / .local
+    /// host name.
+    /// </summary>
+    public static bool IsSelfHostedEndpoint(string? endpoint)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+            return false;
+        if (uri.IsLoopback)
+            return true;
+
+        if (System.Net.IPAddress.TryParse(uri.Host, out var ip))
+        {
+            if (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal;
+            var b = ip.GetAddressBytes();
+            return b[0] == 10 ||
+                   (b[0] == 172 && b[1] is >= 16 and <= 31) ||
+                   (b[0] == 192 && b[1] == 168) ||
+                   (b[0] == 169 && b[1] == 254);
+        }
+
+        return !uri.Host.Contains('.') || uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Request defaults for self-hosted servers, merged before the preset and the user's own extra body.
+    /// Hybrid reasoning models (Qwen3/4, GLM, ...) served by llama.cpp or vLLM think by default; for
+    /// translation that multiplied latency (Qwen4-35B-A3B on llama.cpp: 5.7s thinking vs 1.5s without)
+    /// for no gain. chat_template_kwargs is how those servers pass the switch to the chat template; servers
+    /// that do not know it ignore it, and one that rejects it has it removed by the adaptive retry.
+    /// </summary>
+    public const string SelfHostedExtraBody = """{"chat_template_kwargs":{"enable_thinking":false}}""";
 }

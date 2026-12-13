@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">Sair</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">Traduzir</system:String>
     <system:String x:Key="MainPanel.Source">Texto fonte</system:String>
-    <system:String x:Key="MainPanel.Context">Contexto</system:String>
-    <system:String x:Key="MainPanel.Context.General">Geral</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">Documentação técnica</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">Artigo acadêmico</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">Médico</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">Jurídico</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">Modelo para esta tradução</system:String>
     <system:String x:Key="MainPanel.Clear">Limpar</system:String>
     <system:String x:Key="MainPanel.Output">Tradução</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">Ponto final</system:String>
     <system:String x:Key="Settings.Models.ApiKey">Chave de API</system:String>
     <system:String x:Key="Settings.Models.ModelName">Nome do modelo</system:String>
-    <system:String x:Key="Settings.Models.Local">Modelo local</system:String>
     <system:String x:Key="Settings.Models.DraftHint">As edições do modelo permanecem como rascunhos até você selecionar Aplicar.</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">Excluir a configuração do modelo “{0}”?&#10;&#10;Isso não exclui o modelo real. A alteração é salva depois que você seleciona Aplicar.</system:String>
     <system:String x:Key="Settings.Models.Preset">Predefinição do provedor</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">Testar conexão</system:String>
     <system:String x:Key="Settings.Models.Testing">Testando…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">Conectado · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">Endereço ajustado para {0}.</system:String>
     <system:String x:Key="Settings.Models.TestFailed">Falha na conexão: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">Bola flutuante</system:String>
     <system:String x:Key="Settings.Ball.Title">Bola flutuante</system:String>

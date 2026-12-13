@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">Ausstieg</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">Übersetzen</system:String>
     <system:String x:Key="MainPanel.Source">Quelltext</system:String>
-    <system:String x:Key="MainPanel.Context">Kontext</system:String>
-    <system:String x:Key="MainPanel.Context.General">Allgemein</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">Technische Dokumentation</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">Akademische Arbeit</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">Medizinisch</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">Legal</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">Modell für diese Übersetzung</system:String>
     <system:String x:Key="MainPanel.Clear">Klar</system:String>
     <system:String x:Key="MainPanel.Output">Übersetzung</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">Endpunkt</system:String>
     <system:String x:Key="Settings.Models.ApiKey">API-Schlüssel</system:String>
     <system:String x:Key="Settings.Models.ModelName">Modellname</system:String>
-    <system:String x:Key="Settings.Models.Local">Lokales Modell</system:String>
     <system:String x:Key="Settings.Models.DraftHint">Modelländerungen bleiben Entwürfe, bis Sie „Übernehmen“ auswählen.</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">Modellkonfiguration „{0}“ löschen?&#10;&#10;Das eigentliche Modell wird dadurch nicht gelöscht. Die Änderung wird gespeichert, nachdem Sie „Übernehmen“ ausgewählt haben.</system:String>
     <system:String x:Key="Settings.Models.Preset">Anbietervorlage</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">Verbindung testen</system:String>
     <system:String x:Key="Settings.Models.Testing">Wird getestet…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">Verbunden · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">Adresse auf {0} gesetzt.</system:String>
     <system:String x:Key="Settings.Models.TestFailed">Verbindung fehlgeschlagen: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">Schwimmender Ball</system:String>
     <system:String x:Key="Settings.Ball.Title">Schwimmender Ball</system:String>

@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">退出</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">翻译</system:String>
     <system:String x:Key="MainPanel.Source">原文</system:String>
-    <system:String x:Key="MainPanel.Context">语境</system:String>
-    <system:String x:Key="MainPanel.Context.General">通用</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">技术文档</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">学术论文</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">医学</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">法律</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">本次使用</system:String>
     <system:String x:Key="MainPanel.Clear">清空</system:String>
     <system:String x:Key="MainPanel.Output">译文</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">接口地址</system:String>
     <system:String x:Key="Settings.Models.ApiKey">API Key</system:String>
     <system:String x:Key="Settings.Models.ModelName">模型名称</system:String>
-    <system:String x:Key="Settings.Models.Local">本地模型</system:String>
     <system:String x:Key="Settings.Models.DraftHint">模型编辑会作为草稿保留，点击底部“应用”后写入配置。</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">确定要删除模型配置“{0}”吗？&#10;&#10;此操作不会删除实际模型，点击底部“应用”后才会保存。</system:String>
     <system:String x:Key="Settings.Models.Preset">服务商预设</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">测试连接</system:String>
     <system:String x:Key="Settings.Models.Testing">正在测试…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">连接成功 · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">已自动补全为 {0}</system:String>
     <system:String x:Key="Settings.Models.TestFailed">连接失败：{0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">悬浮球</system:String>
     <system:String x:Key="Settings.Ball.Title">悬浮球</system:String>

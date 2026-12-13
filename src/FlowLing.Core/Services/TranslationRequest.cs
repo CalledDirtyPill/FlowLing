@@ -19,7 +19,6 @@ public sealed record TranslationRequest(
     TranslationValidationFailureCode? ValidationFailureCode = null,
     string TargetLanguageCode = "",
     TranslationMode Mode = TranslationMode.Quick,
-    string? ContextCode = null,
     int? MaxOutputTokens = null,
     string AlternateTargetLanguage = "",
     string AlternateTargetLanguageCode = "",

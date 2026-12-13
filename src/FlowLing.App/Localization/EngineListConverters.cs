@@ -21,7 +21,7 @@ public static class EngineSetup
     {
         if (string.IsNullOrWhiteSpace(engine.Model))
             return EngineSetupState.Incomplete;
-        if (engine.IsLocal || ProviderPresets.IsLoopbackEndpoint(engine.Endpoint))
+        if (ProviderPresets.IsSelfHostedEndpoint(engine.Endpoint))
             return EngineSetupState.Local;
 
         var requiresKey = ProviderPresets.Resolve(engine)?.RequiresApiKey ?? true;

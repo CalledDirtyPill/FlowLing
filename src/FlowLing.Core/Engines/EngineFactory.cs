@@ -10,8 +10,5 @@ public static class EngineFactory
     /// <summary>Shared, file-backed store of adjustments learned from provider errors.</summary>
     public static IEngineCompatibilityStore CompatibilityStore => DefaultStore.Value;
 
-    public static ITranslateEngine Create(EngineConfig config) =>
-        config.IsLocal
-            ? new OllamaEngine(config)
-            : new OpenAIEngine(config, CompatibilityStore);
+    public static ITranslateEngine Create(EngineConfig config) => new OpenAIEngine(config, CompatibilityStore);
 }

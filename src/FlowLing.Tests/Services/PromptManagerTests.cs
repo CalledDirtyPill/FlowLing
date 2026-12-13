@@ -9,11 +9,7 @@ public class PromptManagerTests
     private static PromptConfig CreateSampleConfig() => new()
     {
         FlowLingPrompt = "Quick translate prompt",
-        MainPanelTranslatePrompt = "Main panel translate prompt",
-        ContextOverrides = new Dictionary<string, string>
-        {
-            ["技术文档"] = "Technical context prompt"
-        }
+        MainPanelTranslatePrompt = "Main panel translate prompt"
     };
 
     [Fact]
@@ -251,7 +247,7 @@ public class PromptManagerTests
     }
 
     [Fact]
-    public void CreateMainPanelTranslationRequest_UsesContextCodeWithoutDynamicLanguagePrompt()
+    public void CreateMainPanelTranslationRequest_KeepsTheSystemPromptFixed()
     {
         var pm = new PromptManager(CreateSampleConfig())
         {
@@ -259,11 +255,11 @@ public class PromptManagerTests
             SecondLanguage = "English"
         };
 
-        var request = pm.CreateMainPanelTranslationRequest("hello world", "技术文档");
+        var request = pm.CreateMainPanelTranslationRequest("hello world");
 
         Assert.Equal("zh", request.TargetLanguageCode);
         Assert.Equal(TranslationMode.MainPanel, request.Mode);
-        Assert.Equal("technical", request.ContextCode);
+        Assert.StartsWith("Main panel translate prompt", request.SystemPrompt);
         Assert.DoesNotContain("English", request.SystemPrompt);
         Assert.DoesNotContain("中文", request.SystemPrompt);
     }

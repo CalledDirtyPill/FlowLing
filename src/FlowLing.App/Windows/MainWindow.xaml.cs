@@ -186,9 +186,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsOutputModified && !ConfirmDiscardOutputEdits())
             return;
 
-        var contextItem = ContextSelector.SelectedItem as ComboBoxItem;
-        var context = contextItem?.Tag as string;
-
         var engineItem = EngineSelector.SelectedItem as ComboBoxItem;
         var engineId = engineItem?.Tag as string;
 
@@ -200,7 +197,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             var startedAt = DateTimeOffset.UtcNow;
-            var request = _promptManager.CreateMainPanelTranslationRequest(text, context);
+            var request = _promptManager.CreateMainPanelTranslationRequest(text);
             ShowDirection(request.TargetLanguage);
             var result = await _translateService.Translate(request, CancellationToken.None, engineId);
             ClearSyncFeedback();
@@ -513,7 +510,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (EngineListBox.Items.Count > 0)
             EngineListBox.SelectedIndex = 0;
 
-        ContextSelector.SelectedIndex = 0;
         ResetTranslationPair();
         SetTranslationStatus("MainPanel.Status.Ready", StatusDone, "");
     }
@@ -549,7 +545,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             EngineEndpointBox.Text = eng.Endpoint ?? "";
             EngineApiKeyBox.Text = eng.ApiKey ?? "";
             SetModelChoices(Array.Empty<string>(), eng.Model);
-            EngineIsLocalBox.IsChecked = eng.IsLocal;
             EngineExtraBodyBox.Text = eng.ExtraBody ?? "";
             SelectPresetWithoutApplying(GetPresetSelection(eng));
             SetEngineProbeStatus("", isError: false);
@@ -596,7 +591,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Presets only fill the connection fields; their vendor-specific body defaults are applied at
         // request time, so the extra-body box stays reserved for the user's own overrides.
         EngineEndpointBox.Text = preset.Endpoint;
-        EngineIsLocalBox.IsChecked = preset.IsLocal;
         SetModelChoices(Array.Empty<string>(), preset.DefaultModel);
         if (string.IsNullOrWhiteSpace(EngineNameBox.Text) || EngineNameBox.Text == "New Engine")
             EngineNameBox.Text = preset.DisplayName;
@@ -623,7 +617,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Endpoint = string.IsNullOrWhiteSpace(EngineEndpointBox.Text) ? null : EngineEndpointBox.Text.Trim(),
             ApiKey = string.IsNullOrWhiteSpace(EngineApiKeyBox.Text) ? null : EngineApiKeyBox.Text.Trim(),
             Model = EngineModelBox.Text.Trim(),
-            IsLocal = EngineIsLocalBox.IsChecked == true,
             UseStructuredOutput = selected?.UseStructuredOutput ?? true,
             ProviderPreset = SelectedPresetId,
             ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim()
@@ -653,9 +646,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SetEngineProbeStatus(L("Settings.Models.FetchingModels"), isError: false);
         try
         {
-            var models = await EngineProbe.ListModelsAsync(draft, ct);
+            var result = await EngineProbe.ListModelsAsync(draft, ct);
+            var models = result.Models;
             SetModelChoices(models, EngineModelBox.Text);
-            SetEngineProbeStatus(_localization.Format("Settings.Models.FetchModelsDone", models.Count), isError: false);
+            var status = _localization.Format("Settings.Models.FetchModelsDone", models.Count);
+            SetEngineProbeStatus(ApplyCorrectedEndpoint(result.CorrectedEndpoint, status), isError: false);
             if (models.Count > 0)
                 EngineModelBox.IsDropDownOpen = true;
         }
@@ -671,6 +666,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             FetchModelsButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>
+    /// The probe found the API only under "/v1" (a bare Ollama or llama.cpp host): put the working endpoint
+    /// in the box, so "Apply" saves it, and say so next to the result.
+    /// </summary>
+    private string ApplyCorrectedEndpoint(string? correctedEndpoint, string status)
+    {
+        if (string.IsNullOrWhiteSpace(correctedEndpoint))
+            return status;
+        EngineEndpointBox.Text = correctedEndpoint;
+        return status + " " + _localization.Format("Settings.Models.EndpointCorrected", correctedEndpoint);
     }
 
     private async void TestConnection_Click(object sender, RoutedEventArgs e)
@@ -689,7 +696,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             var result = await EngineProbe.TestConnectionAsync(draft, EngineFactory.CompatibilityStore, ct);
             if (result.Success)
-                SetEngineProbeStatus(_localization.Format("Settings.Models.TestSucceeded", result.ElapsedMs), isError: false);
+                SetEngineProbeStatus(ApplyCorrectedEndpoint(
+                    result.CorrectedEndpoint,
+                    _localization.Format("Settings.Models.TestSucceeded", result.ElapsedMs)), isError: false);
             else
                 SetEngineProbeStatus(_localization.Format("Settings.Models.TestFailed", result.Error), isError: true);
         }
@@ -758,7 +767,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             eng.Endpoint = string.IsNullOrWhiteSpace(EngineEndpointBox.Text) ? null : EngineEndpointBox.Text;
             eng.ApiKey = string.IsNullOrWhiteSpace(EngineApiKeyBox.Text) ? null : EngineApiKeyBox.Text;
             eng.Model = EngineModelBox.Text;
-            eng.IsLocal = EngineIsLocalBox.IsChecked == true;
             eng.ProviderPreset = SelectedPresetId;
             eng.ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim();
         }
@@ -830,7 +838,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ApplySelectedEngineDraft();
 
         var invalidExtraBody = _config.Engines.FirstOrDefault(engine =>
-            !engine.IsLocal && !OpenAIEngine.TryValidateExtraBody(engine.ExtraBody, out _));
+            !OpenAIEngine.TryValidateExtraBody(engine.ExtraBody, out _));
         if (invalidExtraBody is not null)
         {
             EngineListBox.SelectedItem = invalidExtraBody;
@@ -926,7 +934,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             config.Endpoint ?? "",
             config.ApiKey ?? "",
             config.Model,
-            config.IsLocal ? "local" : "remote",
             config.UseStructuredOutput ? "structured" : "plain",
             config.ProviderPreset ?? "",
             config.ExtraBody ?? "");

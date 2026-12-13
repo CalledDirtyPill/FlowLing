@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">Выход</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">Перевести</system:String>
     <system:String x:Key="MainPanel.Source">Исходный текст</system:String>
-    <system:String x:Key="MainPanel.Context">Контекст</system:String>
-    <system:String x:Key="MainPanel.Context.General">Общий</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">Техническая документация</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">Академическая статья</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">Медицинский</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">Юридический</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">Модель для этого перевода</system:String>
     <system:String x:Key="MainPanel.Clear">Очистить</system:String>
     <system:String x:Key="MainPanel.Output">Перевод</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">Конечная точка</system:String>
     <system:String x:Key="Settings.Models.ApiKey">API-ключ</system:String>
     <system:String x:Key="Settings.Models.ModelName">Название модели</system:String>
-    <system:String x:Key="Settings.Models.Local">Локальная модель</system:String>
     <system:String x:Key="Settings.Models.DraftHint">Изменения модели остаются черновиками, пока вы не нажмете «Применить».</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">Удалить конфигурацию модели «{0}»?&#10;&#10;Это не удаляет фактическую модель. Изменение сохраняется после того, как вы нажмете «Применить».</system:String>
     <system:String x:Key="Settings.Models.Preset">Шаблон провайдера</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">Проверить подключение</system:String>
     <system:String x:Key="Settings.Models.Testing">Проверка…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">Подключено · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">Адрес исправлен на {0}.</system:String>
     <system:String x:Key="Settings.Models.TestFailed">Ошибка подключения: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">Плавающий мяч</system:String>
     <system:String x:Key="Settings.Ball.Title">Плавающий мяч</system:String>

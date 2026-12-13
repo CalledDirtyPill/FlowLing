@@ -281,6 +281,9 @@ public class ConfigManager
         if (NormalizeLegacyEndpoints(config))
             changed = true;
 
+        if (NormalizeLegacyOllamaEngines(config))
+            changed = true;
+
         if (NormalizeLegacyPrompts(config.Prompts))
             changed = true;
 
@@ -302,18 +305,6 @@ public class ConfigManager
             DefaultMainPanelPrompt
     };
 
-    private static readonly Dictionary<string, string> LegacyContextPrompts = new(StringComparer.Ordinal)
-    {
-        ["You are a technical translator. Use precise technical terminology appropriate for software and documentation. Output in Markdown."] =
-            "Use precise technical terminology appropriate for software and documentation.",
-        ["You are an academic translator. Use formal academic language. Preserve citation formats. Output in Markdown."] =
-            "Use formal academic language and preserve citation formats.",
-        ["You are a medical translator. Use precise medical terminology. Be especially careful with drug names and dosages. Output in Markdown."] =
-            "Use precise medical terminology and preserve drug names and dosages.",
-        ["You are a legal translator. Use precise legal terminology. Preserve the exact meaning of legal clauses. Output in Markdown."] =
-            "Use precise legal terminology and preserve the exact meaning of legal clauses."
-    };
-
     private const string DefaultQuickPrompt = "Translate concisely and accurately.";
     private const string DefaultMainPanelPrompt = "Translate accurately and naturally using professional language.";
 
@@ -332,13 +323,24 @@ public class ConfigManager
             changed = true;
         }
 
-        foreach (var key in prompts.ContextOverrides.Keys.ToList())
+        return changed;
+    }
+
+    /// <summary>
+    /// "Local model" engines used Ollama's native /api/generate. All engines now use the OpenAI-compatible
+    /// API, which Ollama serves under /v1, so a bare Ollama host gets "/v1" appended. The flag itself was a
+    /// trap: llama.cpp, LM Studio and vLLM are local too but only speak the OpenAI-compatible API, so
+    /// turning it on for them produced 404s.
+    /// </summary>
+    internal static bool NormalizeLegacyOllamaEngines(AppConfig config)
+    {
+        var changed = false;
+        foreach (var engine in config.Engines.Where(e => e.IsLocal))
         {
-            if (LegacyContextPrompts.TryGetValue(prompts.ContextOverrides[key].Trim(), out var context))
-            {
-                prompts.ContextOverrides[key] = context;
-                changed = true;
-            }
+            var endpoint = string.IsNullOrWhiteSpace(engine.Endpoint) ? "http://localhost:11434" : engine.Endpoint;
+            engine.Endpoint = Engines.EngineProbe.WithV1(endpoint) ?? endpoint;
+            engine.IsLocal = false;
+            changed = true;
         }
 
         return changed;
@@ -404,9 +406,8 @@ public class ConfigManager
                 {
                     Id = "ollama",
                     Name = "Ollama",
-                    Endpoint = "http://localhost:11434",
-                    Model = "qwen2.5:7b",
-                    IsLocal = true
+                    Endpoint = "http://localhost:11434/v1",
+                    Model = "qwen2.5:7b"
                 },
                 new()
                 {
@@ -444,14 +445,7 @@ public class ConfigManager
             Prompts = new PromptConfig
             {
                 FlowLingPrompt = "Translate concisely and accurately.",
-                MainPanelTranslatePrompt = "Translate accurately and naturally using professional language.",
-                ContextOverrides = new Dictionary<string, string>
-                {
-                    ["技术文档"] = "Use precise technical terminology appropriate for software and documentation.",
-                    ["学术论文"] = "Use formal academic language and preserve citation formats.",
-                    ["医学"] = "Use precise medical terminology and preserve drug names and dosages.",
-                    ["法律"] = "Use precise legal terminology and preserve the exact meaning of legal clauses."
-                }
+                MainPanelTranslatePrompt = "Translate accurately and naturally using professional language."
             },
             FirstLanguage = "",
             SecondLanguage = "English",

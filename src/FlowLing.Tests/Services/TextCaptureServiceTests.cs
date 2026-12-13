@@ -612,7 +612,8 @@ public class TextCaptureServiceTests
         Assert.Contains("{DynamicResource Settings.Models.List}", xaml);
         Assert.Contains("{DynamicResource Settings.Models.Add}", xaml);
         Assert.Contains("{DynamicResource Settings.Models.Configuration}", xaml);
-        Assert.Contains("{DynamicResource Settings.Models.Local}", xaml);
+        // The "local model" switch selected Ollama's native API and broke llama.cpp / LM Studio; it is gone.
+        Assert.DoesNotContain("Settings.Models.Local}", xaml);
         Assert.DoesNotContain("默认引擎", xaml);
         Assert.DoesNotContain("引擎列表", xaml);
         Assert.DoesNotContain("添加引擎", xaml);

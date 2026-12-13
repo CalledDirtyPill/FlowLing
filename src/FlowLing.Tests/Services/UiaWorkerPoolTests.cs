@@ -30,7 +30,9 @@ public class UiaWorkerPoolTests
         using var deep = CreateEchoClient("Deep", "deep", delayMs: 700);
         using var pool = new UiaWorkerPool(fast, deep, ownsClients: false);
 
-        Assert.Equal("fast", (await pool.CaptureAsync(new IntPtr(10), false, 1000)).Text);
+        // Warm-up: the echo worker is a real PowerShell process whose cold start can exceed a second on a
+        // busy machine. Only the captures after it are timed.
+        Assert.Equal("fast", (await pool.CaptureAsync(new IntPtr(10), false, 5000)).Text);
         var deepTask = pool.CaptureAsync(new IntPtr(10), useDeepSearch: true, timeoutMs: 2000);
         await Task.Delay(100);
 
@@ -55,7 +57,8 @@ public class UiaWorkerPoolTests
         using var pool = new UiaWorkerPool(fast, deep, ownsClients: false);
 
         var fastResult = await pool.CaptureAsync(new IntPtr(10), useDeepSearch: false, timeoutMs: 50);
-        var deepResult = await pool.CaptureAsync(new IntPtr(10), useDeepSearch: true, timeoutMs: 1000);
+        // The deep worker starts cold here (PowerShell), so give it room; the assertion is about isolation.
+        var deepResult = await pool.CaptureAsync(new IntPtr(10), useDeepSearch: true, timeoutMs: 5000);
 
         Assert.Contains("timed out", fastResult.Error);
         Assert.Equal("deep", deepResult.Text);

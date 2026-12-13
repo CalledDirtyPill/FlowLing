@@ -27,7 +27,7 @@ public class OpenAIEngine : ITranslateEngine
     public string Name => _config.Name;
     public string ProviderId => _config.Id;
     public string ModelId => _config.Model;
-    public bool IsLocal => _config.IsLocal;
+    public bool IsLocal => ProviderPresets.IsSelfHostedEndpoint(_config.Endpoint);
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(_config.Model) &&
         (!string.IsNullOrWhiteSpace(_config.ApiKey) || !RequiresApiKey(_config));
@@ -198,11 +198,15 @@ public class OpenAIEngine : ITranslateEngine
         if (structuredOutput)
             body["response_format"] = new JsonObject { ["type"] = "json_object" };
 
-        // Layer 2 + 3: preset defaults, then the user's own overrides.
+        // Layer 2: self-hosted servers do not think by default (see ProviderPresets.SelfHostedExtraBody).
+        if (ProviderPresets.IsSelfHostedEndpoint(config.Endpoint))
+            MergeInto(body, ParseExtraBody(ProviderPresets.SelfHostedExtraBody));
+
+        // Layer 3 + 4: preset defaults, then the user's own overrides.
         MergeInto(body, ParseExtraBody(preset?.ExtraBody));
         MergeInto(body, ParseExtraBody(config.ExtraBody));
 
-        // Layer 4: what this endpoint + model taught us via earlier 400 responses.
+        // Layer 5: what this endpoint + model taught us via earlier 400 responses.
         if (compatibility is not null)
         {
             if (compatibility.UseMaxCompletionTokens && body.Remove("max_tokens", out var maxTokens))

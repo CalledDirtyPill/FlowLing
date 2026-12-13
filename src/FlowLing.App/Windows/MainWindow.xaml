@@ -809,18 +809,6 @@
                                                FontSize="14"
                                                FontWeight="SemiBold"
                                                VerticalAlignment="Center"/>
-                                    <ComboBox x:Name="ContextSelector"
-                                              Grid.Column="2"
-                                              MinWidth="92"
-                                              Height="30"
-                                              FontSize="12"
-                                              ToolTip="{DynamicResource MainPanel.Context}">
-                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.General}" Tag=""/>
-                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Technical}" Tag="技术文档"/>
-                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Academic}" Tag="学术论文"/>
-                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Medical}" Tag="医学"/>
-                                        <ComboBoxItem Content="{DynamicResource MainPanel.Context.Legal}" Tag="法律"/>
-                                    </ComboBox>
                                     <ComboBox x:Name="EngineSelector"
                                               Grid.Column="3"
                                               MinWidth="120"
@@ -1528,9 +1516,6 @@
                                                             Style="{StaticResource SecondaryButton}"
                                                             Click="FetchModels_Click"/>
                                                 </Grid>
-                                                <CheckBox x:Name="EngineIsLocalBox"
-                                                          Content="{DynamicResource Settings.Models.Local}"
-                                                          Margin="0,12,0,0"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                                     <Button x:Name="TestConnectionButton"
                                                             Content="{DynamicResource Settings.Models.TestConnection}"

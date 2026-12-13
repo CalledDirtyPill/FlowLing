@@ -62,5 +62,6 @@ public class PromptConfig
     public string MainPanelTranslatePrompt { get; set; } =
         "Translate accurately and naturally using professional language.";
 
-    public Dictionary<string, string> ContextOverrides { get; set; } = new();
+    // ContextOverrides (per-domain prompts for the removed context selector) is gone; old config files that
+    // still carry it load fine because unknown JSON properties are ignored.
 }

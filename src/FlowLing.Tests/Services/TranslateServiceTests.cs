@@ -448,15 +448,13 @@ public class TranslateServiceTests
         var request = new TranslationRequest(
             "hello world", "", "Chinese", "fixed",
             TargetLanguageCode: "zh",
-            Mode: TranslationMode.MainPanel,
-            ContextCode: "technical");
+            Mode: TranslationMode.MainPanel);
 
         var result = await service.Translate(request, CancellationToken.None);
 
         Assert.Equal("你好，世界", result);
         Assert.Equal("zh", engine.Requests[1].TargetLanguageCode);
         Assert.Equal(TranslationMode.MainPanel, engine.Requests[1].Mode);
-        Assert.Equal("technical", engine.Requests[1].ContextCode);
         Assert.Null(engine.Requests[1].PreviousOutput);
     }
 

@@ -12,12 +12,6 @@
     <system:String x:Key="Tray.Exit">Salir</system:String>
     <system:String x:Key="MainPanel.Tab.Translate">Traducir</system:String>
     <system:String x:Key="MainPanel.Source">Texto fuente</system:String>
-    <system:String x:Key="MainPanel.Context">Contexto</system:String>
-    <system:String x:Key="MainPanel.Context.General">generales</system:String>
-    <system:String x:Key="MainPanel.Context.Technical">Documentación técnica</system:String>
-    <system:String x:Key="MainPanel.Context.Academic">trabajo academico</system:String>
-    <system:String x:Key="MainPanel.Context.Medical">medico</system:String>
-    <system:String x:Key="MainPanel.Context.Legal">Legales</system:String>
     <system:String x:Key="MainPanel.EngineForRequest">Modelo para esta traducción</system:String>
     <system:String x:Key="MainPanel.Clear">Borrar</system:String>
     <system:String x:Key="MainPanel.Output">Traducción</system:String>
@@ -78,7 +72,6 @@
     <system:String x:Key="Settings.Models.Endpoint">Punto final</system:String>
     <system:String x:Key="Settings.Models.ApiKey">Clave API</system:String>
     <system:String x:Key="Settings.Models.ModelName">Nombre del modelo</system:String>
-    <system:String x:Key="Settings.Models.Local">modelo local</system:String>
     <system:String x:Key="Settings.Models.DraftHint">Las ediciones del modelo siguen siendo borradores hasta que seleccione Aplicar.</system:String>
     <system:String x:Key="Settings.Models.DeletePrompt">¿Eliminar la configuración del modelo “{0}”?&#10;&#10;Esto no elimina el modelo real. El cambio se guarda después de seleccionar Aplicar.</system:String>
     <system:String x:Key="Settings.Models.Preset">Preajuste del proveedor</system:String>
@@ -94,6 +87,7 @@
     <system:String x:Key="Settings.Models.TestConnection">Probar conexión</system:String>
     <system:String x:Key="Settings.Models.Testing">Probando…</system:String>
     <system:String x:Key="Settings.Models.TestSucceeded">Conectado · {0} ms</system:String>
+    <system:String x:Key="Settings.Models.EndpointCorrected">Dirección ajustada a {0}.</system:String>
     <system:String x:Key="Settings.Models.TestFailed">Error de conexión: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">bola flotante</system:String>
     <system:String x:Key="Settings.Ball.Title">bola flotante</system:String>
