@@ -41,14 +41,16 @@ public partial class BallWindow : Window
     private const double DragThreshold = 4.0;
 
     // ── 色板 §4 ──────────────────────────────────────────
-    private static readonly Color IdleColor = Color.FromRgb(0x67, 0x67, 0x72);
-    private static readonly Color HoverColor = Color.FromRgb(0x5B, 0x5B, 0x65);
-    private static readonly Color PressedColor = Color.FromRgb(0x4F, 0x4F, 0x58);
-    private static readonly Color TextSelectedColor = Color.FromRgb(0x5F, 0x64, 0x70);
-    private static readonly Color TextUncertainColor = Color.FromRgb(0x61, 0x5F, 0x70);
-    private static readonly Color LongProcessingColor = Color.FromRgb(0x5E, 0x65, 0x73);
-    private static readonly Color SuccessColor = Color.FromRgb(0x5F, 0x75, 0x67);
-    private static readonly Color ErrorColor = Color.FromRgb(0x7A, 0x5B, 0x58);
+    // The palette follows the mode (translate / explain); see BallPalette.
+    private BallPalette _palette = BallPalette.Translate;
+    private Color IdleColor => _palette.Idle;
+    private Color HoverColor => _palette.Hover;
+    private Color PressedColor => _palette.Pressed;
+    private Color TextSelectedColor => _palette.TextSelected;
+    private Color TextUncertainColor => _palette.TextUncertain;
+    private Color LongProcessingColor => _palette.LongProcessing;
+    private Color SuccessColor => _palette.Success;
+    private Color ErrorColor => _palette.Error;
 
     // ── 缓动曲线 §6.1 ─────────────────────────────────────
     private static readonly KeySpline EaseOut = new(0.22, 1, 0.36, 1);
@@ -63,6 +65,8 @@ public partial class BallWindow : Window
     public event EventHandler<TranslationPanelContent>? OpenInGuiRequested;
     public event EventHandler? CopyRequested;
     public event EventHandler? ReTranslationRequested;
+    /// <summary>The right-click menu's explain switch changed; the argument is the new state.</summary>
+    public event EventHandler<bool>? ExplainModeToggled;
     public event EventHandler? TranslationCacheClearRequested;
     public event EventHandler? MainPanelRequested;
     public event EventHandler? DiagnosticsRequested;
@@ -252,6 +256,7 @@ public partial class BallWindow : Window
         SetBallState(BallVisualState.PreviewReady);
         _hasTranslationResult = true;
         _translationPanelContent = presentation.Content;
+        PopupTitleText.Text = presentation.Title ?? L("Ball.Popup.Title");
         // Notice: the quick result was shown although it failed the translation checks (see TranslationOutcome).
         SetPopupMeta(string.Join(" · ", new[]
         {
@@ -260,6 +265,27 @@ public partial class BallWindow : Window
         }.Where(part => !string.IsNullOrWhiteSpace(part))));
         PopupResultText.Text = presentation.PopupText;
         SetPopupActionsVisible(true);
+        if (presentation.IsExplanation)
+        {
+            // Comparison and the main panel are translation tools; an explanation is only copied.
+            ComparisonButton.Visibility = Visibility.Collapsed;
+            OpenInGuiButton.Visibility = Visibility.Collapsed;
+        }
+        ShowPanel();
+        UpdateOutsideClickMonitor();
+    }
+
+    /// <summary>
+    /// Shows an explanation while it streams in. The ball keeps its processing spin until
+    /// <see cref="ShowResult"/> marks the answer complete.
+    /// </summary>
+    public void ShowStreamingResult(string title, string text)
+    {
+        _toastTimer.Stop();
+        PopupTitleText.Text = title;
+        SetPopupMeta("");
+        PopupResultText.Text = text;
+        SetPopupActionsVisible(false);
         ShowPanel();
         UpdateOutsideClickMonitor();
     }
@@ -298,6 +324,7 @@ public partial class BallWindow : Window
         var hintState = GetHintState(hintKind);
         SetBallState(hintState);
         _hasTranslationResult = false;
+        PopupTitleText.Text = L("Ball.Popup.Title");
         SetPopupMeta("");
         PopupResultText.Text = message;
         SetPopupActionsVisible(false);
@@ -318,7 +345,7 @@ public partial class BallWindow : Window
         UpdateOutsideClickMonitor();
     }
 
-    public void ShowBallContextMenu(string toggleHotkey, bool diagnosticsEnabled = false)
+    public void ShowBallContextMenu(string toggleHotkey, bool diagnosticsEnabled = false, bool explainMode = false)
     {
         _isContextMenuOpen = true;
         _contextMenuReturnState = _currentVisualState;
@@ -349,14 +376,14 @@ public partial class BallWindow : Window
 
         var copyItem = new MenuItem
         {
-            Header = L("Ball.Menu.CopyQuickTranslation"),
+            Header = L(explainMode ? "Ball.Menu.CopyExplanation" : "Ball.Menu.CopyQuickTranslation"),
             IsEnabled = _hasTranslationResult
         };
         copyItem.Click += (_, _) => CopyRequested?.Invoke(this, EventArgs.Empty);
 
         var retryItem = new MenuItem
         {
-            Header = L("Ball.Menu.RetryQuickTranslation")
+            Header = L(explainMode ? "Ball.Menu.RetryExplanation" : "Ball.Menu.RetryQuickTranslation")
         };
         retryItem.Click += (_, _) => ReTranslationRequested?.Invoke(this, EventArgs.Empty);
 
@@ -366,17 +393,28 @@ public partial class BallWindow : Window
         };
         clearCacheItem.Click += (_, _) => TranslationCacheClearRequested?.Invoke(this, EventArgs.Empty);
 
+        var explainItem = new MenuItem
+        {
+            Header = L("Ball.Menu.ExplainMode"),
+            IsCheckable = true,
+            IsChecked = explainMode
+        };
+        explainItem.Click += (_, _) => ExplainModeToggled?.Invoke(this, explainItem.IsChecked);
+
         var closeItem = new MenuItem
         {
-            Header = _localization.Format("Ball.Menu.Close", toggleHotkey)
+            Header = L("Ball.Menu.CloseBall"),
+            InputGestureText = toggleHotkey
         };
         closeItem.Click += (_, _) => CloseTranslationModeRequested?.Invoke(this, EventArgs.Empty);
 
         menu.Items.Add(openPanelItem);
         menu.Items.Add(copyItem);
         menu.Items.Add(retryItem);
+        menu.Items.Add(CreateMenuSeparator());
+        menu.Items.Add(explainItem);
         menu.Items.Add(clearCacheItem);
-        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateMenuSeparator());
         if (diagnosticsEnabled)
         {
             var diagnosticsItem = new MenuItem
@@ -385,7 +423,7 @@ public partial class BallWindow : Window
             };
             diagnosticsItem.Click += (_, _) => DiagnosticsRequested?.Invoke(this, EventArgs.Empty);
             menu.Items.Add(diagnosticsItem);
-            menu.Items.Add(new Separator());
+            menu.Items.Add(CreateMenuSeparator());
         }
         menu.Items.Add(closeItem);
         menu.PlacementTarget = BallShape;
@@ -395,73 +433,14 @@ public partial class BallWindow : Window
         UpdateOutsideClickMonitor();
     }
 
-    private static ContextMenu CreateContextMenu()
+    private ContextMenu CreateContextMenu()
     {
-        var menu = new ContextMenu
-        {
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(216, 217, 222)),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(4)
-        };
-        menu.Resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(Color.FromRgb(229, 231, 235));
-        menu.Resources[SystemColors.HighlightTextBrushKey] = new SolidColorBrush(Color.FromRgb(36, 36, 40));
-        menu.Resources[typeof(MenuItem)] = CreateMenuItemStyle();
+        var menu = new ContextMenu { Style = (Style)FindResource("BallContextMenu") };
+        menu.Resources[typeof(MenuItem)] = FindResource("BallMenuItem");
         return menu;
     }
 
-    private static Style CreateMenuItemStyle()
-    {
-        var style = new Style(typeof(MenuItem));
-        style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 156.0));
-        style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1)));
-        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 6, 18, 6)));
-        style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
-        style.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(36, 36, 40))));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, new FontFamily("Microsoft YaHei UI, Segoe UI")));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, 12.0));
-        style.Setters.Add(new Setter(Control.TemplateProperty, CreateMenuItemTemplate()));
-        return style;
-    }
-
-    private static ControlTemplate CreateMenuItemTemplate()
-    {
-        var template = new ControlTemplate(typeof(MenuItem));
-
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.Name = "ItemBorder";
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(ContentPresenter.ContentSourceProperty, "Header");
-        presenter.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-
-        template.VisualTree = border;
-        template.Triggers.Add(new Trigger
-        {
-            Property = MenuItem.IsHighlightedProperty,
-            Value = true,
-            Setters =
-            {
-                new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(242, 243, 245)), "ItemBorder")
-            }
-        });
-        template.Triggers.Add(new Trigger
-        {
-            Property = MenuItem.IsEnabledProperty,
-            Value = false,
-            Setters =
-            {
-                new Setter(UIElement.OpacityProperty, 0.45, "ItemBorder")
-            }
-        });
-
-        return template;
-    }
+    private Separator CreateMenuSeparator() => new() { Style = (Style)FindResource("BallMenuSeparator") };
 
     public void HidePopup()
     {
@@ -809,6 +788,62 @@ public partial class BallWindow : Window
             return false;
         }
     }
+
+    // ── 模式配色 ─────────────────────────────────────────────
+
+    /// <summary>
+    /// Switches the petal palette between translate and explain mode. With <paramref name="animate"/> the
+    /// ball confirms the switch once: a third of a turn (the three-petal logo looks the same after it), a
+    /// small squeeze and a colour fade, about 0.4 s. Nothing keeps moving afterwards; the mode is shown by
+    /// colour alone, so state animations keep their meaning.
+    /// </summary>
+    public void SetExplainMode(bool enabled, bool animate)
+    {
+        var palette = enabled ? BallPalette.Explain : BallPalette.Translate;
+        if (ReferenceEquals(palette, _palette))
+            return;
+
+        _palette = palette;
+        // Copy confirm owns the petals until it ends; its return colour was picked from the old palette,
+        // and the next state change brings the new one.
+        if (_isCopyConfirmPlaying)
+            return;
+
+        var target = ColorForCurrentState();
+        if (!animate)
+        {
+            foreach (var petal in new[] { SwirlPetal1, SwirlPetal2, SwirlPetal3 })
+                PrepareAnimatedFill(petal, target);
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(420);
+        AnimateColor(CurrentColor(), target, TimeSpan.FromMilliseconds(380), SmoothInOut);
+        if (_currentVisualState != BallVisualState.LongProcessing)
+        {
+            var angle = SwirlRotorRotation.Angle;
+            TrackedBeginAnimation(SwirlRotorRotation, RotateTransform.AngleProperty,
+                DoubleAnim(angle, angle + 120, duration, SmoothInOut));
+        }
+
+        var rest = IsPointerOverBall ? HoverScale : 1;
+        var squeeze = new DoubleAnimationUsingKeyFrames();
+        squeeze.KeyFrames.Add(new SplineDoubleKeyFrame(BallIconScale.ScaleX, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        squeeze.KeyFrames.Add(new SplineDoubleKeyFrame(0.86, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(140)), EaseIn));
+        squeeze.KeyFrames.Add(new SplineDoubleKeyFrame(rest, KeyTime.FromTimeSpan(duration), SoftSpring));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, squeeze);
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, squeeze.Clone());
+    }
+
+    private Color ColorForCurrentState() => _currentVisualState switch
+    {
+        BallVisualState.TextSelected => TextSelectedColor,
+        BallVisualState.TextUncertain => TextUncertainColor,
+        BallVisualState.LongProcessing => LongProcessingColor,
+        BallVisualState.PreviewReady => SuccessColor,
+        BallVisualState.Error => ErrorColor,
+        _ => IsPointerOverBall ? HoverColor : IdleColor
+    };
 
     // ── 动画追踪 ─────────────────────────────────────────────
 

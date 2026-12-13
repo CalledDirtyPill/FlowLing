@@ -9,6 +9,8 @@ namespace FlowLing.Core.Services;
 /// holds the edited translation and <see cref="TargetLanguage"/> the language of the source.
 /// </param>
 /// <param name="SyncPreviousTranslation">SourceSync only: the translation of the piece before the edit.</param>
+/// <param name="ExplainApp">Explain only: the kind of app the text was selected in (ide, terminal, browser...).</param>
+/// <param name="ExplainContext">Explain only: nearby text that helps pick the right meaning, when available.</param>
 public sealed record TranslationRequest(
     string SourceText,
     string SourceLanguageHint,
@@ -23,7 +25,9 @@ public sealed record TranslationRequest(
     string AlternateTargetLanguage = "",
     string AlternateTargetLanguageCode = "",
     string? SyncSource = null,
-    string? SyncPreviousTranslation = null);
+    string? SyncPreviousTranslation = null,
+    string? ExplainApp = null,
+    string? ExplainContext = null);
 
 public enum TranslationAttempt
 {
@@ -36,5 +40,7 @@ public enum TranslationMode
     Quick,
     MainPanel,
     /// <summary>Update the source after the user edited its translation (see <see cref="SourceSyncPlan"/>).</summary>
-    SourceSync
+    SourceSync,
+    /// <summary>Explain the selected text instead of translating it (see <see cref="ExplainProtocol"/>).</summary>
+    Explain
 }

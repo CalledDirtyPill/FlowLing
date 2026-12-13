@@ -48,6 +48,25 @@ public class PromptManager
     }
 
     /// <summary>
+    /// Explains <paramref name="sourceText"/> in the user's primary language. <paramref name="app"/> is a
+    /// category such as "ide" or "browser", never a window title (titles can hold file names or chat partners).
+    /// </summary>
+    public TranslationRequest CreateExplainRequest(string sourceText, string? app, string? context = null)
+    {
+        var (first, _) = ResolveLanguagePair();
+        return new TranslationRequest(
+            sourceText,
+            "",
+            first,
+            ExplainProtocol.SystemPrompt,
+            TargetLanguageCode: ToLanguageCode(first),
+            Mode: TranslationMode.Explain,
+            MaxOutputTokens: ExplainProtocol.MaxOutputTokens,
+            ExplainApp: app,
+            ExplainContext: context);
+    }
+
+    /// <summary>
     /// The language of text that was translated into <paramref name="translationTarget"/>. Detection only
     /// tells scripts apart and labels any Latin text "English", so for a user whose pair has no English
     /// (French/Chinese, say) Latin text is the other language of the pair.

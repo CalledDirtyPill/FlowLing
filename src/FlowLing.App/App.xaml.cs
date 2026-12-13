@@ -177,6 +177,7 @@ public partial class App
         _translateService.SetDefaultEngine(_config.DefaultEngine);
 
         _ballWindow = new BallWindow(_localizationService) { Visibility = Visibility.Collapsed };
+        _ballWindow.SetExplainMode(_config.ExplainMode, animate: false);
         _ballWindow.TranslationRequested += OnTranslationRequested;
         _ballWindow.OpenInGuiRequested += OnOpenInGuiRequested;
         _ballWindow.CopyRequested += OnCopyRequested;
@@ -193,7 +194,9 @@ public partial class App
             _ballWindow.DiagnosticsRequested += OnDiagnosticsRequested;
         _ballWindow.ContextMenuRequested += (_, _) => _ballWindow.ShowBallContextMenu(
             _config.Hotkey.ToggleTranslationMode,
-            AppFeatureFlags.DiagnosticsEnabled);
+            AppFeatureFlags.DiagnosticsEnabled,
+            _config.ExplainMode);
+        _ballWindow.ExplainModeToggled += (_, enabled) => SetExplainMode(enabled);
         _ballWindow.CloseTranslationModeRequested += (_, _) => _hotkeyService.Disable();
         _ballWindow.Show();
 
@@ -489,6 +492,9 @@ public partial class App
             return null;
         }
 
+        if (_config.ExplainMode)
+            return await ExplainSelection(text, hoverCancellationToken);
+
         var requestGeneration = _selectionGeneration;
         var translationRequest = _promptManager.CreateQuickTranslationRequest(text);
         var targetLang = translationRequest.TargetLanguage;
@@ -569,6 +575,125 @@ public partial class App
                 BallHintKind.Error));
             return null;
         }
+    }
+
+    /// <summary>
+    /// Explain mode: streams the explanation into the popup while the ball keeps spinning, then shows it as
+    /// the finished result. Cached separately from translations (its own prompt type and version).
+    /// </summary>
+    private async Task<string?> ExplainSelection(string text, CancellationToken hoverCancellationToken)
+    {
+        var requestGeneration = _selectionGeneration;
+        var app = ExplainAppCategory.FromProcess(GetForegroundProcessNameCached());
+        var request = _promptManager.CreateExplainRequest(text, app);
+        var engineId = _translateService.DefaultEngineId;
+        var engineName = _config.Engines.FirstOrDefault(engine => engine.Id == engineId)?.Name ?? engineId;
+        var cacheKey = BuildExplainCacheKey(text, request, app);
+
+        if (TryGetCachedTranslation(cacheKey, out var cached) && DecodeExplanation(cached) is { } cachedExplanation)
+        {
+            hoverCancellationToken.ThrowIfCancellationRequested();
+            _lastTranslationResult = cachedExplanation.Text;
+            var cachedPresentation = CreateExplainPresentation(text, cachedExplanation, engineName);
+            PostBallUi(() =>
+            {
+                if (!hoverCancellationToken.IsCancellationRequested)
+                    _ballWindow.ShowResult(cachedPresentation);
+            });
+            return cachedExplanation.Text;
+        }
+
+        CancelCurrentTranslation();
+        _translateCts = CancellationTokenSource.CreateLinkedTokenSource(hoverCancellationToken);
+        var ct = _translateCts.Token;
+
+        try
+        {
+            hoverCancellationToken.ThrowIfCancellationRequested();
+            _ballWindow.ShowHint(L("Ball.Hint.Explaining"), BallHintKind.Translating);
+            var result = await _translateService.ExplainAsync(request, snapshot =>
+            {
+                if (snapshot.Text.Length == 0)
+                    return;
+                PostBallUi(() =>
+                {
+                    if (!ct.IsCancellationRequested && requestGeneration == _selectionGeneration)
+                        _ballWindow.ShowStreamingResult(ExplainTitle(snapshot.Kind), snapshot.Text);
+                });
+            }, ct);
+            ct.ThrowIfCancellationRequested();
+
+            if (requestGeneration != _selectionGeneration || text != _lastSelectedText)
+                return null;
+
+            AddCachedTranslation(cacheKey, EncodeExplanation(result));
+            _lastTranslationResult = result.Text;
+            var presentation = CreateExplainPresentation(text, result, engineName);
+            PostBallUi(() =>
+            {
+                if (!hoverCancellationToken.IsCancellationRequested)
+                    _ballWindow.ShowResult(presentation);
+            });
+            return result.Text;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            PostBallUi(() => _ballWindow.ShowHint(
+                _localizationService.Format("Ball.Hint.Failed", GetEngineLabel(), LocalizeError(ex)),
+                BallHintKind.Error));
+            return null;
+        }
+    }
+
+    private TranslationPresentationDecision CreateExplainPresentation(string text, ExplainSnapshot explanation, string engineName) =>
+        TranslationPresentation.Decide(text, explanation.Text, textLengthLimit: 0, engineName) with
+        {
+            Title = ExplainTitle(explanation.Kind),
+            IsExplanation = true
+        };
+
+    private string ExplainTitle(ExplainKind? kind) => L(kind switch
+    {
+        ExplainKind.Term => "Ball.Popup.Explain.Term",
+        ExplainKind.Sentence => "Ball.Popup.Explain.Sentence",
+        ExplainKind.Code => "Ball.Popup.Explain.Code",
+        ExplainKind.Error => "Ball.Popup.Explain.Error",
+        _ => "Ball.Popup.Explain.Other"
+    });
+
+    private string BuildExplainCacheKey(string text, TranslationRequest request, string? app) =>
+        TranslationCacheKey.Build(
+            text,
+            $"{request.TargetLanguageCode}|{app}",
+            _translateService.DefaultEngineId,
+            _translateService.GetDefaultEngine()?.ModelId ?? "",
+            "explain",
+            ExplainProtocol.Version);
+
+    // The recent-results cache holds strings; an explanation keeps its kind for the popup title.
+    private static string EncodeExplanation(ExplainSnapshot explanation) =>
+        $"{(int)(explanation.Kind ?? ExplainKind.Other)}\u001f{explanation.Text}";
+
+    private static ExplainSnapshot? DecodeExplanation(string value)
+    {
+        var separator = value.IndexOf('\u001f');
+        return separator > 0 && int.TryParse(value.AsSpan(0, separator), out var kind)
+            ? new ExplainSnapshot((ExplainKind)kind, value[(separator + 1)..])
+            : null;
+    }
+
+    /// <summary>The ball's right-click menu toggled explain mode: save it and keep the settings page in step.</summary>
+    private void SetExplainMode(bool enabled)
+    {
+        _config.ExplainMode = enabled;
+        _configManager.SaveConfig(_config);
+        _ballWindow.SetExplainMode(enabled, animate: true);
+        _mainWindow?.SetExplainMode(enabled);
+        _lastTranslationResult = "";
     }
 
     private string? GetResultNotice(TranslationOutcome outcome)
@@ -834,6 +959,7 @@ public partial class App
         _textCaptureService = new TextCaptureService(_config.ClipboardFallback, _config.TextCapture);
         StartupRegistration.Apply(_config.LaunchAtStartup);
         _updateService?.Configure(_config.Updates);
+        _ballWindow.SetExplainMode(_config.ExplainMode, animate: true);
 
         if (_config.Ball.StartEnabled)
             _hotkeyService.Enable();
@@ -1022,7 +1148,13 @@ public partial class App
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(_lastSelectedText))
+            if (!string.IsNullOrWhiteSpace(_lastSelectedText) && _config.ExplainMode)
+            {
+                var app = ExplainAppCategory.FromProcess(GetForegroundProcessNameCached());
+                _translationCache.Remove(BuildExplainCacheKey(
+                    _lastSelectedText, _promptManager.CreateExplainRequest(_lastSelectedText, app), app));
+            }
+            else if (!string.IsNullOrWhiteSpace(_lastSelectedText))
             {
                 var request = _promptManager.CreateQuickTranslationRequest(_lastSelectedText);
                 var engine = _translateService.GetDefaultEngine();

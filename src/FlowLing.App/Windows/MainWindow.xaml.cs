@@ -511,6 +511,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ClipboardFallbackBox.IsChecked = _config.ClipboardFallback;
         RecentTranslationCacheBox.IsChecked = _config.RecentTranslationCacheEnabled;
+        ExplainModeBox.IsChecked = _config.ExplainMode;
 
         FirstLanguageBox.Text = _config.FirstLanguage ?? "";
         SecondLanguageBox.Text = _config.SecondLanguage ?? "English";
@@ -880,6 +881,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _config.Hotkey.ToggleTranslationMode = _pendingHotkey;
         _config.ClipboardFallback = ClipboardFallbackBox.IsChecked == true;
         _config.RecentTranslationCacheEnabled = RecentTranslationCacheBox.IsChecked == true;
+        _config.ExplainMode = ExplainModeBox.IsChecked == true;
         _config.FirstLanguage = FirstLanguageBox.Text.Trim();
         _config.SecondLanguage = SecondLanguageBox.Text.Trim();
         _promptManager.FirstLanguage = _config.FirstLanguage;
@@ -1266,6 +1268,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         StatusText.Text = _localization.Format(key, arguments);
         TranslationMetaText.Text = meta;
         StatusDot.Fill = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
+    }
+
+    /// <summary>The ball's right-click menu switched explain mode; keep the settings page in step.</summary>
+    public void SetExplainMode(bool enabled)
+    {
+        _config.ExplainMode = enabled;
+        ExplainModeBox.IsChecked = enabled;
     }
 
     // ── 关于与更新 ───────────────────────────────────────────

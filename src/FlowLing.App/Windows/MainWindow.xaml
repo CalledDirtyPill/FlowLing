@@ -1272,6 +1272,21 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.General.ExplainMode}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.General.ExplainMode.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="ExplainModeBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.General.ExplainMode}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
                                                     <TextBlock Text="{DynamicResource Settings.Hotkey.Label}" Style="{StaticResource SettingRowTitle}"/>
                                                     <TextBlock x:Name="HotkeyStatusText"
                                                                Text="{DynamicResource Settings.Hotkey.Hint}"

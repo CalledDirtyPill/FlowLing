@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -15,7 +16,7 @@ namespace FlowLing.Core.Engines;
 /// The request body is built in layers: protocol defaults → provider preset → user extra body →
 /// adjustments learned from earlier 400 responses. Vendor quirks belong in data, not here.
 /// </summary>
-public class OpenAIEngine : ITranslateEngine
+public class OpenAIEngine : ITranslateEngine, IStreamingTranslateEngine
 {
     private const int MaxAdaptiveRetries = 3;
 
@@ -47,30 +48,97 @@ public class OpenAIEngine : ITranslateEngine
 
     public async Task<TranslationEngineResponse> Translate(TranslationRequest request, CancellationToken ct)
     {
+        using var response = await SendAsync(request, stream: false, ct);
+        var rawJson = await response.Content.ReadAsStringAsync(ct);
+        var json = JsonDocument.Parse(rawJson).RootElement;
+        var result = ParseResponse(json);
+        // Metadata only: selected text and translations stay out of the log unless LLM diagnostics are on.
+        ErrorLogger.Trace(
+            $"OpenAIEngine [{_config.Name}] response: {result.Content.Length} chars, " +
+            $"finish={result.FinishReason ?? "?"}, output tokens={result.Usage?.OutputTokens.ToString() ?? "?"}");
+        return result;
+    }
+
+    /// <summary>
+    /// Streams the answer's content as it is generated (server-sent events, <c>"stream": true</c>).
+    /// Adaptive retries happen before the first byte, exactly as for <see cref="Translate"/>.
+    /// </summary>
+    public async IAsyncEnumerable<string> StreamContentAsync(
+        TranslationRequest request,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        using var response = await SendAsync(request, stream: true, ct);
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(body, Encoding.UTF8);
+        var chars = 0;
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (!line.StartsWith("data:", StringComparison.Ordinal))
+                continue;
+            var data = line[5..].Trim();
+            if (data == "[DONE]")
+                break;
+            if (ParseStreamDelta(data) is { Length: > 0 } delta)
+            {
+                chars += delta.Length;
+                yield return delta;
+            }
+        }
+
+        ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] streamed response: {chars} chars");
+    }
+
+    /// <summary>The content delta of one streamed chunk, or null for role/usage/keep-alive chunks.</summary>
+    internal static string? ParseStreamDelta(string data)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(data);
+            if (!document.RootElement.TryGetProperty("choices", out var choices) ||
+                choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                return null;
+            return choices[0].TryGetProperty("delta", out var delta) &&
+                   delta.TryGetProperty("content", out var content) &&
+                   content.ValueKind == JsonValueKind.String
+                ? content.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Posts the request and returns the successful response, retrying with an adjusted body when the
+    /// provider rejects an optional parameter; what it learns is remembered per endpoint and model.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendAsync(TranslationRequest request, bool stream, CancellationToken ct)
+    {
         var compatibility = _compatibilityStore.Get(_compatibilityKey) ?? new EngineCompatibility();
         var learned = false;
 
         for (var attempt = 0; ; attempt++)
         {
             var body = CreateRequestBody(_config, request, compatibility);
+            if (stream)
+                body["stream"] = true;
             var payload = body.ToJsonString(SerializerOptions);
-            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var response = await _http.PostAsync("chat/completions", content, ct);
-            var rawJson = await response.Content.ReadAsStringAsync(ct);
-
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+            var response = await _http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.IsSuccessStatusCode)
             {
                 if (learned)
                     _compatibilityStore.Set(_compatibilityKey, compatibility);
-
-                var json = JsonDocument.Parse(rawJson).RootElement;
-                var result = ParseResponse(json);
-                // Metadata only: selected text and translations stay out of the log unless LLM diagnostics are on.
-                ErrorLogger.Trace(
-                    $"OpenAIEngine [{_config.Name}] response: {result.Content.Length} chars, " +
-                    $"finish={result.FinishReason ?? "?"}, output tokens={result.Usage?.OutputTokens.ToString() ?? "?"}");
-                return result;
+                return response;
             }
+
+            string rawJson;
+            using (response)
+                rawJson = await response.Content.ReadAsStringAsync(ct);
 
             var adjustment = attempt < MaxAdaptiveRetries
                 ? ProviderErrorAnalyzer.Analyze(response.StatusCode, rawJson, body)

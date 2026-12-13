@@ -13,3 +13,9 @@ public interface ITranslateEngine : IDisposable
     /// <summary>Translate using a request with an explicit target and attempt context.</summary>
     Task<TranslationEngineResponse> Translate(TranslationRequest request, CancellationToken ct);
 }
+
+/// <summary>An engine that can deliver its answer while it is being generated.</summary>
+public interface IStreamingTranslateEngine
+{
+    IAsyncEnumerable<string> StreamContentAsync(TranslationRequest request, CancellationToken ct);
+}

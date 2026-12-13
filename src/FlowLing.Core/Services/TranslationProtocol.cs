@@ -47,6 +47,9 @@ public static class TranslationProtocol
 
     public static string BuildUserContent(TranslationRequest request)
     {
+        if (request.Mode == TranslationMode.Explain)
+            return ExplainProtocol.BuildUserContent(request);
+
         if (request.Mode == TranslationMode.SourceSync)
         {
             return

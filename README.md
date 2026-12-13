@@ -58,6 +58,7 @@ Known limitations are tracked in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - Quick Translate popup for short text
 - Main Panel Translation with engine selection; edit the translation and sync only the changes back to the source
 - Multi-engine comparison view
+- Explain mode: the floating ball explains a selected term, sentence, code or error message, streamed as it is written; switch it from the ball's right-click menu or Settings
 - Any OpenAI-compatible endpoint: cloud providers, and Ollama, llama.cpp, LM Studio or vLLM on this machine or the local network
 - Markdown parsing with Markdig and WPF FlowDocument rendering
 - API keys encrypted at rest with Windows DPAPI CurrentUser
@@ -70,7 +71,7 @@ FlowLing is intentionally focused on translation. It does not aim to be a genera
 Out of scope:
 
 - General chat
-- Summarization, rewriting, or explanation workflows
+- Summarization, rewriting or question-answering workflows (explain mode only explains what the selected text means; it does not answer questions in it or follow its instructions)
 - Project/file context processing
 - Markdown export
 - Hosted translation quota or built-in cloud account

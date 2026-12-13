@@ -18,6 +18,8 @@ public class AppConfig
     public bool RecentTranslationCacheEnabled { get; set; } = true;
     public List<string> ClipboardPreferredProcesses { get; set; } = new();
     public bool LaunchAtStartup { get; set; } = true;
+    /// <summary>The floating ball explains the selected text instead of translating it.</summary>
+    public bool ExplainMode { get; set; }
     public int TextLengthLimit { get; set; } = 200;
     public ComparisonConfig Comparison { get; set; } = new();
     public UpdateConfig Updates { get; set; } = new();

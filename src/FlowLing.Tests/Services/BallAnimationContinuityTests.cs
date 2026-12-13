@@ -84,6 +84,22 @@ public class BallAnimationContinuityTests
     }
 
     [Fact]
+    public void Explain_mode_is_told_by_a_blue_palette_while_states_keep_their_motion()
+    {
+        var explain = FlowLing.App.Windows.BallPalette.Explain;
+        var translate = FlowLing.App.Windows.BallPalette.Translate;
+        var app = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "App.xaml.cs"));
+
+        // Every non-signal state of explain mode leans blue; success and error keep their own hue.
+        foreach (var color in new[] { explain.Idle, explain.Hover, explain.Pressed, explain.TextSelected, explain.TextUncertain, explain.LongProcessing })
+            Assert.True(color.B > color.R + 20, $"{color} is not in the blue family.");
+        Assert.NotEqual(translate.Idle, explain.Idle);
+        Assert.True(explain.Error.R > explain.Error.B);
+        Assert.Contains("_ballWindow.SetExplainMode(_config.ExplainMode, animate: false);", app);
+        Assert.Contains("_ballWindow.SetExplainMode(enabled, animate: true);", app);
+    }
+
+    [Fact]
     public void Popup_window_is_kept_open_and_only_faded()
     {
         var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));

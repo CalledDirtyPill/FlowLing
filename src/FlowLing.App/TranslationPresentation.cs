@@ -10,7 +10,9 @@ public sealed record TranslationPresentationDecision(
     string PopupText,
     TranslationPanelContent Content,
     bool IsTruncatedPreview = false,
-    string? Notice = null);
+    string? Notice = null,
+    string? Title = null,
+    bool IsExplanation = false);
 
 public static class TranslationPresentation
 {

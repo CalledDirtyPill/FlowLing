@@ -114,6 +114,49 @@ public class TranslateService : IDisposable
     }
 
     /// <summary>
+    /// Explains the request's text (<see cref="TranslationMode.Explain"/>). Engines that can stream report
+    /// each step through <paramref name="onProgress"/> as the answer arrives; others report once at the end.
+    /// Unlike translation there is no correction retry: the text is already on screen while it streams, and
+    /// an explanation has no "unchanged source" failure to correct. An empty answer throws.
+    /// </summary>
+    public async Task<ExplainSnapshot> ExplainAsync(
+        TranslationRequest request,
+        Action<ExplainSnapshot>? onProgress,
+        CancellationToken ct,
+        string? engineId = null)
+    {
+        var id = engineId ?? DefaultEngineId;
+        if (!_engines.TryGetValue(id, out var engine))
+            throw new ArgumentException($"Engine '{id}' is not registered.");
+
+        var raw = new System.Text.StringBuilder();
+        if (engine is IStreamingTranslateEngine streaming)
+        {
+            await foreach (var delta in streaming.StreamContentAsync(request, ct))
+            {
+                raw.Append(delta);
+                onProgress?.Invoke(ExplainStreamParser.Parse(raw.ToString()));
+            }
+        }
+        else
+        {
+            var response = await engine.Translate(request, ct);
+            RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, response.Usage);
+            raw.Append(response.Content);
+        }
+
+        var result = ExplainStreamParser.Parse(raw.ToString());
+        if (string.IsNullOrWhiteSpace(result.Text))
+            throw new TranslationValidationException(
+                TranslationValidationFailureCode.EmptyTranslation,
+                TranslationValidationFailureCode.EmptyTranslation);
+
+        result = result with { Kind = result.Kind ?? ExplainKind.Other, Text = result.Text.Trim() };
+        onProgress?.Invoke(result);
+        return result;
+    }
+
+    /// <summary>
     /// Like <see cref="Translate(TranslationRequest, CancellationToken, string?)"/>. With
     /// <paramref name="allowUnverified"/>, output that only fails the heuristic checks (unchanged, too similar,
     /// wrong script) after correction is returned with a warning instead of throwing: a selection that is
@@ -512,7 +555,7 @@ public class TranslateService : IDisposable
                 timestamp = DateTimeOffset.UtcNow,
                 engineId,
                 modelId,
-                mode = mode switch { TranslationMode.Quick => "quick", TranslationMode.SourceSync => "sync", _ => "fine" },
+                mode = mode switch { TranslationMode.Quick => "quick", TranslationMode.SourceSync => "sync", TranslationMode.Explain => "explain", _ => "fine" },
                 sourceText,
                 systemPrompt,
                 rawOutput = lastAttempt.RawOutput,
