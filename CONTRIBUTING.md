@@ -93,7 +93,7 @@ Do not commit files from `publish/`.
 Release candidates should be generated with:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish-community-rc.ps1
+powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1
 ```
 
 Generated zip, sha256, and manifest files belong in GitHub Releases, not in the repository.

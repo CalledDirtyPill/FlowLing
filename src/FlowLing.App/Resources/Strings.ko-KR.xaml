@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">API 키 없음</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">모델 이름 없음</system:String>
     <system:String x:Key="Settings.Models.Status.Local">로컬</system:String>
+    <system:String x:Key="Settings.About.Title">정보 및 업데이트</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">업데이트 확인</system:String>
+    <system:String x:Key="Settings.Update.Restart">다시 시작하여 업데이트</system:String>
+    <system:String x:Key="Settings.Update.Idle">업데이트는 GitHub Releases에서 받습니다.</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">설치된 버전이 아니므로(개발 빌드 또는 휴대용 폴더) 자동 업데이트를 지원하지 않습니다.</system:String>
+    <system:String x:Key="Settings.Update.Checking">업데이트 확인 중…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">최신 버전입니다.</system:String>
+    <system:String x:Key="Settings.Update.Downloading">{0} 다운로드 중… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">버전 {0}을(를) 다운로드했습니다. 다시 시작하면 적용됩니다.</system:String>
+    <system:String x:Key="Settings.Update.Failed">업데이트 확인 실패: {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">자동으로 업데이트 확인</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">시작할 때와 하루에 한 번 확인하고 새 버전을 백그라운드에서 다운로드합니다.</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">미리 보기 버전 받기</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">릴리스 후보(RC)도 받습니다. 새 기능을 먼저 쓸 수 있지만 덜 안정적일 수 있습니다.</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">FlowLing 업데이트 준비됨</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0}을(를) 다운로드했습니다. FlowLing을 다시 시작하면 적용됩니다.</system:String>
 </ResourceDictionary>

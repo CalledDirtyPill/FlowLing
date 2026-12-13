@@ -158,9 +158,6 @@ FlowLing.Core
 
 FlowLing.UiaWorker
   isolated UI Automation worker process used by the text capture path
-
-FlowLing.Launcher
-  release package entry point
 ```
 
 UI 层负责呈现和用户交互。Core 服务负责配置、捕获、翻译、校验和安全行为。UIA worker 被隔离出来，因此 UI Automation 工作不必直接运行在主 UI 进程中。
@@ -213,7 +210,7 @@ UI 层负责呈现和用户交互。Core 服务负责配置、捕获、翻译、
 维护者应使用以下命令创建发布包：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish-community-rc.ps1
+powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1
 ```
 
 打包细节记录在 `docs/release/packaging-standard.zh-CN.md` 中。

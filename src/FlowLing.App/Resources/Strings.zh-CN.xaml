@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">缺少 API Key</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">缺少模型名称</system:String>
     <system:String x:Key="Settings.Models.Status.Local">本地</system:String>
+    <system:String x:Key="Settings.About.Title">关于与更新</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">检查更新</system:String>
+    <system:String x:Key="Settings.Update.Restart">重启并更新</system:String>
+    <system:String x:Key="Settings.Update.Idle">更新会从 GitHub Releases 获取。</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">当前不是安装版（开发构建或便携版），不支持自动更新。</system:String>
+    <system:String x:Key="Settings.Update.Checking">正在检查更新…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">已是最新版本。</system:String>
+    <system:String x:Key="Settings.Update.Downloading">正在下载 {0}… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">新版本 {0} 已下载，重启后生效。</system:String>
+    <system:String x:Key="Settings.Update.Failed">检查更新失败：{0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">自动检查更新</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">启动后及每天检查一次，有新版本时在后台下载。</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">接收预览版</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">也接收候选版本（RC），可以更早用到新功能，但可能不够稳定。</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">FlowLing 有新版本</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} 已下载，重启 FlowLing 后生效。</system:String>
 </ResourceDictionary>

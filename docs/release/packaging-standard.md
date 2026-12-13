@@ -2,119 +2,79 @@
 
 Language: English | [简体中文](packaging-standard.zh-CN.md)
 
-Updated: 2026-06-17
+Updated: 2026-12-13
 
 ## Decision
 
-FlowLing is released as an extract-and-run directory package. A single-file self-contained executable is not the default release format.
+From 1.0, FlowLing is released with [Velopack](https://velopack.io). Every release contains:
 
-The standard deliverable is a zip file, for example:
+| File | Purpose |
+|---|---|
+| `FlowLing-win-Setup.exe` | The recommended install. Installs for the current user into `%LocalAppData%\FlowLing` without administrator rights, adds Start menu and desktop shortcuts, and registers an uninstaller in Windows Settings → Apps |
+| `FlowLing-win-Portable.zip` | Portable copy: extract and run `FlowLing.exe`; it does not update itself |
+| `releases.win.json`, `FlowLing-<version>-full.nupkg` (and `-delta.nupkg` from the second release on) | The update feed. Installed copies read it from GitHub Releases to check for and download updates |
+| `SHA256SUMS.txt` | SHA-256 of the installer and the portable zip |
 
-```text
-FlowLing-vX.Y.Z-win-x64.zip
+All files of a version must be uploaded to the same GitHub Release, or installed copies cannot find the update.
+
+The previous layout (a zip with a top-level NativeAOT launcher and an `app/` folder) is retired: Velopack's own entry stub plays the launcher's role, and the launcher project, with its C++ linker requirement, has been removed.
+
+## Version
+
+The version is set only in `src/Directory.Build.props`:
+
+```xml
+<VersionPrefix>1.0.0</VersionPrefix>
+<VersionSuffix>rc.1</VersionSuffix>
 ```
 
-After extraction, users run:
+Together they form the SemVer version `1.0.0-rc.1`, used by the assemblies, the installer, the update feed and the GitHub tag `v1.0.0-rc.1`. Leave `VersionSuffix` empty for a stable release. Versions with a suffix are published as GitHub pre-releases.
+
+## Installed Layout
 
 ```text
-FlowLing.exe
-```
-
-The package root keeps only the user entry point and required notes. The real app, runtime dependencies, and UIA worker apphosts live under the `app/` directory. Runtime worker role files are `FlowLing.UiaWorker.Fast.exe` and `FlowLing.UiaWorker.Deep.exe`. Multiple DLL files and internal executables in the directory are expected and are part of the standard package shape.
-
-## Why Single-File Is Not The Default
-
-FlowLing uses isolated UIA worker processes to contain UI Automation risk from target applications. UIA providers can block, crash, or stay unresponsive for a long time, so the worker boundary must remain an independent process that can timeout, be killed, and restart.
-
-Keeping that boundary in a single-file package requires extra design, such as:
-
-- extracting `FlowLing.UiaWorker.exe` from the main executable
-- starting the main executable as a worker subprocess with a `--uia-worker` argument
-- appending the worker as a trailer to the main executable and extracting it at runtime
-
-These options introduce release-only uncertainty:
-
-- higher worker cold-start cost
-- antivirus or Defender scanning a large single executable more aggressively
-- stdin/stdout encoding and WinExe/Console subsystem differences
-- `Environment.ProcessPath`, process names, and diagnostics differing from development builds
-- first UIA capture failures may teach clipboard fallback and then skip UIA later
-- single-file apphost behavior can involve runtime extraction, bootstrap logic, and extra I/O
-- diagnostics become harder because package bootstrap issues and UIA provider issues look similar
-
-That complexity conflicts with FlowLing's lightweight release principle. Single-file distribution is convenient, but it is not the stable default release path.
-
-## Standard Directory Structure
-
-The extracted release package should look like this:
-
-```text
-FlowLing/
-  FlowLing.exe
-  README.txt
-  app/
+%LocalAppData%\FlowLing\
+  FlowLing.exe        Velopack entry stub; starts the app in current\
+  Update.exe          Velopack updater and uninstaller
+  current\            The running version; its path stays the same across updates
     FlowLing.App.exe
-    FlowLing.App.dll
-    FlowLing.App.deps.json
-    FlowLing.App.runtimeconfig.json
     FlowLing.Core.dll
     FlowLing.UiaWorker.exe
     FlowLing.UiaWorker.Fast.exe
     FlowLing.UiaWorker.Deep.exe
-    FlowLing.UiaWorker.dll
-    FlowLing.UiaWorker.deps.json
-    FlowLing.UiaWorker.runtimeconfig.json
-    Interop.UIAutomationClient.dll
-    Markdig.dll
-    Newtonsoft.Json.dll
-    *.dll
+    Velopack.dll
+    ... (bundled .NET runtime)
+  packages\           Downloaded updates waiting to be applied
 ```
 
-For self-contained multi-file publishing, the directory also includes .NET runtime DLLs such as `coreclr.dll`, `hostfxr.dll`, and `hostpolicy.dll`. This is expected.
+Shortcuts and the launch-at-startup entry point to `current\FlowLing.App.exe`. Configuration and caches live in `%APPDATA%\FlowLing`, apart from the install folder, so updates and uninstalls leave them alone.
 
-## Publish Commands
-
-Publish the real app as a `win-x64` self-contained multi-file app under `app/`:
+## Building a Release
 
 ```powershell
-dotnet publish src\FlowLing.App\FlowLing.App.csproj `
-  -c Release `
-  -r win-x64 `
-  --self-contained true `
-  -o publish\FlowLing\app
+powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1
 ```
 
-Then publish the native launcher at the package root:
+The script:
 
-```powershell
-dotnet publish src\FlowLing.Launcher\FlowLing.Launcher.csproj `
-  -c Release `
-  -r win-x64 `
-  --self-contained true `
-  -o publish\FlowLing
-```
+1. reads the version from `Directory.Build.props` and checks that all eleven UI language resources exist;
+2. restores the local `vpk` tool (version pinned in `dotnet-tools.json`);
+3. runs all tests;
+4. publishes `FlowLing.App` as a `win-x64` self-contained multi-file app and checks required and forbidden files;
+5. downloads the previous release's full package with `vpk download github`, so a delta package can be built;
+6. runs `vpk pack` to build the installer, the portable zip and the update feed;
+7. writes `SHA256SUMS.txt` and `publish/release/manifest.json` (version, source commit, whether the tree was clean).
 
-The native launcher uses NativeAOT. The packaging machine must have the Visual Studio C++ linker installed. Recommended workload:
+Output goes to `publish/release/releases/`.
 
-```text
-Visual Studio Desktop development with C++
-```
+Do not pass `/p:PublishSingleFile=true` or enable `/p:EmbedUiaWorker=true`.
 
-If the component is missing, launcher publishing fails with `Platform linker not found`. Do not fall back to a .NET self-contained launcher, because that duplicates runtime files at the package root and defeats the launcher design.
+## Velopack in the App
 
-Do not pass:
-
-```powershell
-/p:PublishSingleFile=true
-```
-
-Do not enable:
-
-```powershell
-/p:EmbedUiaWorker=true
-```
-
-After publishing, compress the whole `publish\FlowLing` directory into a zip.
+- `Program.Main` calls `VelopackApp.Build().Run()` before WPF starts. During install, update and uninstall Velopack starts the app with hook arguments, runs the hook and exits. The uninstall hook removes the launch-at-startup entry.
+- `AppUpdateService` checks through `GithubSource` 30 seconds after startup and then every 24 hours, downloads new versions in the background, shows a tray notification when one is ready, and applies it on restart.
+- Pre-releases follow a setting that defaults to the running build: people on a pre-release keep getting pre-releases, stable builds only stable releases.
+- Development builds and the portable copy are not installed copies; About & updates says they cannot update themselves.
 
 ## UIA Worker Rules
 
@@ -123,124 +83,44 @@ After publishing, compress the whole `publish\FlowLing` directory into a zip.
 The main app resolves workers in this order:
 
 1. Prefer `FlowLing.UiaWorker.exe` in the same directory.
-2. Fall back only to development or special compatibility paths.
-3. Production releases do not rely on the main executable bootstrapping worker mode.
-4. Production releases do not rely on extracting workers from a main executable trailer.
+2. Fall back to development or special compatibility paths only when it is missing.
+3. Releases do not rely on the main exe bootstrapping a worker mode.
+4. Releases do not rely on extracting a worker from a trailer on the main exe.
 
-The worker and main process communicate through JSON lines over stdin/stdout:
+The worker and the main app talk over JSON lines on stdin/stdout:
 
 ```text
 FlowLing.App -> stdin JSON -> FlowLing.UiaWorker -> UIA -> stdout JSON -> FlowLing.App
 ```
 
-This process boundary must remain in place because it prevents a stuck UIA provider from freezing the main process.
+This boundary must stay: it is what keeps a hung UIA provider from freezing the main process.
 
-## Formats Not Allowed As Default Releases
+## Forms That Must Not Be the Default
 
-The following formats must not be used as default test or production packages.
-
-### 1. Main App Single-File + Worker Trailer
-
-Problems:
-
-- larger package body
-- first UIA use requires worker extraction
-- higher risk of antivirus scanning and cold-start delay
-- less obvious diagnostics
-
-### 2. Main App Single-File + `--uia-worker` Bootstrap
-
-Problems:
-
-- worker process name becomes `FlowLing.App`
-- stdin/stdout behavior is easier to break under the WinExe subsystem
-- UIA worker entry point and threading model become coupled to the main app
-- diagnostics and user troubleshooting become harder
-
-### 3. Framework-Dependent Single-File
-
-Problems:
-
-- users must install a matching .NET Desktop Runtime
-- it does not meet the goal of sending a package that testers can open directly
-
-## Test Package Standard
-
-Test packages should use the same directory package shape as production releases. Single-file packages are no longer used for tester packages.
-
-Reasons:
-
-- test packages should validate the real release shape
-- single-file-specific problems do not represent production behavior
-- UIA worker behavior must match the production package
-
-Suggested test package name:
-
-```text
-FlowLing-test-YYYYMMDD-HHMM-win-x64.zip
-```
-
-Suggested zip contents:
-
-```text
-FlowLing/
-  FlowLing.exe
-  app/
-    FlowLing.App.exe
-    FlowLing.UiaWorker.Fast.exe
-    FlowLing.UiaWorker.Deep.exe
-    ...
-```
-
-Users should not run internal executables under `app/` directly. The only user entry point is the top-level `FlowLing.exe`.
+- **Single-file main app + worker trailer**: larger package, the worker must be extracted on the first UIA capture, more antivirus scanning and cold-start delay.
+- **Single-file main app + `--uia-worker` bootstrap**: the worker process is named `FlowLing.App`, stdin/stdout is fragile under the WinExe subsystem, and diagnostics get harder.
+- **Framework-dependent package**: users would have to install a matching .NET Desktop Runtime.
 
 ## Pre-Release Checklist
 
-Before every release zip, verify at minimum:
-
-- the release script validates all eleven UI language resources: `zh-CN`, `zh-TW`, `en-US`, `es-ES`, `pt-BR`, `ru-RU`, `fr-FR`, `de-DE`, `ja-JP`, `ko-KR`, `it-IT`
-- automated tests confirm all eleven XAML dictionaries have matching keys, non-empty values, and matching format placeholders
-- automated tests confirm all eleven dictionaries are compiled into `FlowLing.App.g.resources`; XAML files should not appear as loose files in the release directory
-- double-clicking `FlowLing.App.exe` starts correctly
-- double-clicking the top-level `FlowLing.exe` starts correctly
+- The release script succeeds, all tests pass, and `repositoryDirty` in `manifest.json` is `false`
+- In a clean user environment `FlowLing-win-Setup.exe` installs and starts FlowLing, with Start menu and desktop shortcuts
 - Task Manager shows `FlowLing.UiaWorker.Fast.exe` and `FlowLing.UiaWorker.Deep.exe`
-- selected text in Chrome can use UIA and should not always fall back to clipboard
-- clipboard fallback works in WeChat
-- a package launched with `FLOWLING_DIAGNOSTICS=true` can open single-capture diagnostics, stress tests, and background monitoring
-- startup registration points to the extracted `FlowLing.exe`
-- both worker role processes exit after FlowLing exits
+- Selecting text in Chrome uses UIA; clipboard fallback works in WeChat
+- Launch at startup points to `%LocalAppData%\FlowLing\current\FlowLing.App.exe`
+- Settings → General → About & updates shows the right version
+- **Upgrade from the previous version**: with the previous version installed, the new release is found, downloaded in the background, and after Restart and update the new version runs with the configuration unchanged
+- After uninstalling in Windows Settings → Apps, the install folder and the startup entry are gone and `%APPDATA%\FlowLing` is kept
+- No worker process remains after exiting FlowLing
 
-If testing UIA:
+## Troubleshooting
 
-1. Clear the uncertain learning list.
-2. Restart FlowLing.
-3. Select text in Chrome.
-4. Start the test package with `FLOWLING_DIAGNOSTICS=true` and run text capture diagnostics.
-5. Confirm that UIA Deep or UIA Fast is available.
-
-## Troubleshooting Principles
-
-For release UIA issues, check directory structure first:
+For UIA problems in a release build, check `current\` first:
 
 - `FlowLing.UiaWorker.Fast.exe` and `FlowLing.UiaWorker.Deep.exe` exist
 - `FlowLing.UiaWorker.runtimeconfig.json` exists
 - `FlowLing.Core.dll` exists
-- the main app and worker come from the same publish run
 
-Then check behavior:
+Then the behavior: whether the worker starts or times out, whether the Uncertain list skips UIA, and whether the target app's UIA provider is slow or unstable.
 
-- whether the worker starts
-- whether the worker times out
-- whether the uncertain learning list is skipping UIA
-- whether the target app's UIA provider is slow or unstable
-
-Do not first return to single-file bootstrap as a workaround. The single-file path is intentionally non-standard.
-
-## Current Decision
-
-Since 2026-06-17:
-
-- production release: extract-and-run zip directory package
-- test release: extract-and-run zip directory package
-- UIA worker: independent Fast/Deep role apphosts
-- single-file package: experimental only, not used for tester packages or production releases
+For update problems, read Velopack's log first: `%LocalAppData%\velopack\velopack_FlowLing.log`.

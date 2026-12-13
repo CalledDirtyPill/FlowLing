@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">Chave de API ausente</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">Nome do modelo ausente</system:String>
     <system:String x:Key="Settings.Models.Status.Local">Local</system:String>
+    <system:String x:Key="Settings.About.Title">Sobre e atualizações</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">Verificar atualizações</system:String>
+    <system:String x:Key="Settings.Update.Restart">Reiniciar e atualizar</system:String>
+    <system:String x:Key="Settings.Update.Idle">As atualizações vêm do GitHub Releases.</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">Esta não é uma cópia instalada (build de desenvolvimento ou pasta portátil) e não pode se atualizar.</system:String>
+    <system:String x:Key="Settings.Update.Checking">Verificando atualizações…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">Você está na versão mais recente.</system:String>
+    <system:String x:Key="Settings.Update.Downloading">Baixando {0}… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">A versão {0} foi baixada e será aplicada ao reiniciar.</system:String>
+    <system:String x:Key="Settings.Update.Failed">Falha ao verificar atualizações: {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">Verificar atualizações automaticamente</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">Verifica ao iniciar e uma vez por dia, e baixa novas versões em segundo plano.</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">Receber versões prévias</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">Também versões candidatas (RC): novidades antes, talvez menos estáveis.</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">Atualização do FlowLing pronta</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} foi baixada e será aplicada quando o FlowLing reiniciar.</system:String>
 </ResourceDictionary>

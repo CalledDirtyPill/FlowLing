@@ -93,7 +93,7 @@ dotnet run --project FlowLing.App/FlowLing.App.csproj
 候选发布包应使用以下命令生成：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish-community-rc.ps1
+powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1
 ```
 
 生成的 zip、sha256 和 manifest 文件应放到 GitHub Releases，而不是提交到仓库。

@@ -1,9 +1,12 @@
 <Project>
   <PropertyGroup>
-    <!-- 版本号从此处单一输入 -->
+    <!--
+      The release version, entered only here. VersionPrefix + VersionSuffix make the SemVer version
+      (1.0.0-rc.1) used by the assemblies, the installer, the update feed and the release tag;
+      AssemblyVersion/FileVersion are derived from VersionPrefix. Clear VersionSuffix for a stable release.
+    -->
     <VersionPrefix>1.0.0</VersionPrefix>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <VersionSuffix>rc.1</VersionSuffix>
 
     <!-- 产品元数据 -->
     <Product>FlowLing</Product>

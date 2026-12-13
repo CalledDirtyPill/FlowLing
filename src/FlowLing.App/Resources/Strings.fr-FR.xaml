@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">Clé API manquante</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">Nom du modèle manquant</system:String>
     <system:String x:Key="Settings.Models.Status.Local">Local</system:String>
+    <system:String x:Key="Settings.About.Title">À propos et mises à jour</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">Rechercher des mises à jour</system:String>
+    <system:String x:Key="Settings.Update.Restart">Redémarrer et mettre à jour</system:String>
+    <system:String x:Key="Settings.Update.Idle">Les mises à jour proviennent de GitHub Releases.</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">Cette copie n’est pas installée (version de développement ou dossier portable) et ne peut pas se mettre à jour.</system:String>
+    <system:String x:Key="Settings.Update.Checking">Recherche de mises à jour…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">FlowLing est à jour.</system:String>
+    <system:String x:Key="Settings.Update.Downloading">Téléchargement de {0}… {1} %</system:String>
+    <system:String x:Key="Settings.Update.Ready">La version {0} est téléchargée et sera appliquée au redémarrage.</system:String>
+    <system:String x:Key="Settings.Update.Failed">Échec de la recherche de mises à jour : {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">Rechercher automatiquement les mises à jour</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">Vérifie au démarrage puis une fois par jour, et télécharge les nouvelles versions en arrière-plan.</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">Recevoir les préversions</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">Aussi les versions candidates (RC) : nouveautés plus tôt, parfois moins stables.</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">Mise à jour de FlowLing prête</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} est téléchargée et sera appliquée au redémarrage de FlowLing.</system:String>
 </ResourceDictionary>

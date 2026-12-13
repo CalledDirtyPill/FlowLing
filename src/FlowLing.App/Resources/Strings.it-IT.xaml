@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">Chiave API mancante</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">Nome del modello mancante</system:String>
     <system:String x:Key="Settings.Models.Status.Local">Locale</system:String>
+    <system:String x:Key="Settings.About.Title">Informazioni e aggiornamenti</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">Cerca aggiornamenti</system:String>
+    <system:String x:Key="Settings.Update.Restart">Riavvia e aggiorna</system:String>
+    <system:String x:Key="Settings.Update.Idle">Gli aggiornamenti provengono da GitHub Releases.</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">Questa non è una copia installata (build di sviluppo o cartella portatile) e non può aggiornarsi da sola.</system:String>
+    <system:String x:Key="Settings.Update.Checking">Ricerca aggiornamenti…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">FlowLing è aggiornato.</system:String>
+    <system:String x:Key="Settings.Update.Downloading">Download di {0}… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">La versione {0} è stata scaricata e verrà applicata al riavvio.</system:String>
+    <system:String x:Key="Settings.Update.Failed">Ricerca aggiornamenti non riuscita: {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">Cerca aggiornamenti automaticamente</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">Controlla all’avvio e una volta al giorno e scarica le nuove versioni in background.</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">Ricevi versioni preliminari</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">Anche release candidate (RC): novità prima, ma forse meno stabili.</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">Aggiornamento di FlowLing pronto</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} è stato scaricato e verrà applicato al riavvio di FlowLing.</system:String>
 </ResourceDictionary>

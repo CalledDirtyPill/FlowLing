@@ -1293,6 +1293,69 @@
                                             </Grid>
                                         </StackPanel>
                                     </Border>
+
+                                    <TextBlock Text="{DynamicResource Settings.About.Title}" Style="{StaticResource GroupHeading}" Margin="0,24,0,0"/>
+                                    <Border Style="{StaticResource CardBorder}">
+                                        <StackPanel>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock x:Name="AppVersionText" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock x:Name="UpdateStatusText"
+                                                               Style="{StaticResource SettingRowDescription}"
+                                                               TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                                <Button x:Name="RestartToUpdateButton"
+                                                        Grid.Column="1"
+                                                        Margin="0,0,8,0"
+                                                        Visibility="Collapsed"
+                                                        VerticalAlignment="Center"
+                                                        Content="{DynamicResource Settings.Update.Restart}"
+                                                        Style="{StaticResource PrimaryButton}"
+                                                        Click="RestartToUpdateButton_Click"/>
+                                                <Button x:Name="CheckUpdateButton"
+                                                        Grid.Column="2"
+                                                        VerticalAlignment="Center"
+                                                        Content="{DynamicResource Settings.Update.Check}"
+                                                        Style="{StaticResource SecondaryButton}"
+                                                        Click="CheckUpdateButton_Click"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.Update.AutoCheck}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.Update.AutoCheck.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="AutoCheckUpdatesBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.Update.AutoCheck}"/>
+                                            </Grid>
+                                            <Border Style="{StaticResource RowDivider}"/>
+                                            <Grid Style="{StaticResource SettingRow}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <TextBlock Text="{DynamicResource Settings.Update.Prerelease}" Style="{StaticResource SettingRowTitle}"/>
+                                                    <TextBlock Text="{DynamicResource Settings.Update.Prerelease.Desc}" Style="{StaticResource SettingRowDescription}"/>
+                                                </StackPanel>
+                                                <CheckBox x:Name="IncludePrereleaseBox"
+                                                          Grid.Column="1"
+                                                          VerticalAlignment="Center"
+                                                          AutomationProperties.Name="{DynamicResource Settings.Update.Prerelease}"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>

@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">API キーがありません</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">モデル名がありません</system:String>
     <system:String x:Key="Settings.Models.Status.Local">ローカル</system:String>
+    <system:String x:Key="Settings.About.Title">バージョン情報と更新</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">更新を確認</system:String>
+    <system:String x:Key="Settings.Update.Restart">再起動して更新</system:String>
+    <system:String x:Key="Settings.Update.Idle">更新は GitHub Releases から取得します。</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">インストール版ではない（開発ビルドまたはポータブル版）ため、自動更新できません。</system:String>
+    <system:String x:Key="Settings.Update.Checking">更新を確認しています…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">最新バージョンです。</system:String>
+    <system:String x:Key="Settings.Update.Downloading">{0} をダウンロード中… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">バージョン {0} をダウンロードしました。再起動後に適用されます。</system:String>
+    <system:String x:Key="Settings.Update.Failed">更新の確認に失敗しました: {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">更新を自動で確認</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">起動時と1日1回確認し、新しいバージョンをバックグラウンドでダウンロードします。</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">プレリリースを受け取る</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">リリース候補 (RC) も受け取ります。新機能を早く使えますが、安定性は劣る場合があります。</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">FlowLing の更新があります</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} をダウンロードしました。FlowLing の再起動後に適用されます。</system:String>
 </ResourceDictionary>

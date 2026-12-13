@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">Нет ключа API</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">Нет названия модели</system:String>
     <system:String x:Key="Settings.Models.Status.Local">Локальная</system:String>
+    <system:String x:Key="Settings.About.Title">О программе и обновления</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">Проверить обновления</system:String>
+    <system:String x:Key="Settings.Update.Restart">Перезапустить и обновить</system:String>
+    <system:String x:Key="Settings.Update.Idle">Обновления загружаются из GitHub Releases.</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">Это не установленная копия (сборка разработчика или портативная папка), автообновление недоступно.</system:String>
+    <system:String x:Key="Settings.Update.Checking">Проверка обновлений…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">Установлена последняя версия.</system:String>
+    <system:String x:Key="Settings.Update.Downloading">Загрузка {0}… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">Версия {0} загружена и будет применена после перезапуска.</system:String>
+    <system:String x:Key="Settings.Update.Failed">Не удалось проверить обновления: {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">Автоматически проверять обновления</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">Проверяет при запуске и раз в день, загружает новые версии в фоне.</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">Получать предварительные версии</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">Также кандидаты в релиз (RC): новые функции раньше, но возможно менее стабильно.</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">Обновление FlowLing готово</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} загружена и будет применена после перезапуска FlowLing.</system:String>
 </ResourceDictionary>

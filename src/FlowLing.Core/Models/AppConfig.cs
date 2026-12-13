@@ -20,6 +20,19 @@ public class AppConfig
     public bool LaunchAtStartup { get; set; } = true;
     public int TextLengthLimit { get; set; } = 200;
     public ComparisonConfig Comparison { get; set; } = new();
+    public UpdateConfig Updates { get; set; } = new();
+}
+
+public class UpdateConfig
+{
+    /// <summary>Check GitHub Releases at startup and once a day, and download updates in the background.</summary>
+    public bool AutoCheck { get; set; } = true;
+
+    /// <summary>
+    /// Also offer pre-releases (release candidates). Null follows the running build: a pre-release keeps
+    /// receiving pre-releases, a stable build only stable releases.
+    /// </summary>
+    public bool? IncludePrerelease { get; set; }
 }
 
 public class ComparisonConfig

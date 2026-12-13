@@ -11,8 +11,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowLing.Tests", "FlowLing.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowLing.UiaWorker", "FlowLing.UiaWorker\FlowLing.UiaWorker.csproj", "{74E99F12-7DE2-4877-8FAE-00E3205388E6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlowLing.Launcher", "FlowLing.Launcher\FlowLing.Launcher.csproj", "{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -71,18 +69,6 @@ Global
 		{74E99F12-7DE2-4877-8FAE-00E3205388E6}.Release|x64.Build.0 = Release|Any CPU
 		{74E99F12-7DE2-4877-8FAE-00E3205388E6}.Release|x86.ActiveCfg = Release|Any CPU
 		{74E99F12-7DE2-4877-8FAE-00E3205388E6}.Release|x86.Build.0 = Release|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Debug|x64.Build.0 = Debug|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Debug|x86.Build.0 = Debug|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Release|Any CPU.Build.0 = Release|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Release|x64.ActiveCfg = Release|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Release|x64.Build.0 = Release|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Release|x86.ActiveCfg = Release|Any CPU
-		{417DF2E9-EBC6-4FD0-A696-AC295ADDDEBE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

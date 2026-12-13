@@ -23,6 +23,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly TranslateService _translateService;
     private readonly PromptManager _promptManager;
     private readonly ILocalizationService _localization;
+    private readonly AppUpdateService _updateService;
+
+    /// <summary>The user chose "Restart and update"; the app owns shutting down.</summary>
+    public event EventHandler? RestartToUpdateRequested;
     private AppConfig _config;
     /// <summary>The translation as the model returned it (or as last synced); the baseline for edits.</summary>
     private string _lastTranslationText = "";
@@ -93,7 +97,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ConfigManager configManager,
         TranslateService translateService,
         PromptManager promptManager,
-        ILocalizationService localization)
+        ILocalizationService localization,
+        AppUpdateService updateService)
     {
         ErrorLogger.Trace("MainWindow ctor: InitializeComponent start");
         InitializeComponent();
@@ -102,6 +107,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _translateService = translateService;
         _promptManager = promptManager;
         _localization = localization;
+        _updateService = updateService;
+        _updateService.StateChanged += OnUpdateStateChanged;
         _localization.CultureChanged += OnCultureChanged;
         ErrorLogger.Trace("MainWindow ctor: loading config");
         _config = configManager.LoadConfig();
@@ -498,6 +505,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         BallStartEnabledBox.IsChecked = _config.Ball.StartEnabled;
         BallHideInFullscreenBox.IsChecked = _config.Ball.HideInFullscreen;
         LaunchAtStartupBox.IsChecked = _config.LaunchAtStartup;
+        AutoCheckUpdatesBox.IsChecked = _config.Updates.AutoCheck;
+        IncludePrereleaseBox.IsChecked = _config.Updates.IncludePrerelease ?? AppVersion.IsPrerelease;
+        RefreshUpdateSection();
 
         ClipboardFallbackBox.IsChecked = _config.ClipboardFallback;
         RecentTranslationCacheBox.IsChecked = _config.RecentTranslationCacheEnabled;
@@ -850,6 +860,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _config.Ball.StartEnabled = BallStartEnabledBox.IsChecked == true;
         _config.Ball.HideInFullscreen = BallHideInFullscreenBox.IsChecked == true;
         _config.LaunchAtStartup = LaunchAtStartupBox.IsChecked == true;
+        _config.Updates.AutoCheck = AutoCheckUpdatesBox.IsChecked == true;
+        // Stored only when it differs from the build's own default, so a stable build installed over a
+        // release candidate does not keep receiving release candidates by accident.
+        var includePrerelease = IncludePrereleaseBox.IsChecked == true;
+        _config.Updates.IncludePrerelease = includePrerelease == AppVersion.IsPrerelease ? null : includePrerelease;
 
         if (DefaultEngineSelector.SelectedItem is ComboBoxItem engineItem && engineItem.Tag is string engineId)
             _config.DefaultEngine = engineId;
@@ -1253,8 +1268,40 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         StatusDot.Fill = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
     }
 
+    // ── 关于与更新 ───────────────────────────────────────────
+
+    private void OnUpdateStateChanged(object? sender, EventArgs e) => RefreshUpdateSection();
+
+    private void RefreshUpdateSection()
+    {
+        AppVersionText.Text = _localization.Format("Settings.About.Version", AppVersion.Display);
+        var service = _updateService;
+        UpdateStatusText.Text = service.State switch
+        {
+            AppUpdateState.Unsupported => L("Settings.Update.Unsupported"),
+            AppUpdateState.Checking => L("Settings.Update.Checking"),
+            AppUpdateState.UpToDate => L("Settings.Update.UpToDate"),
+            AppUpdateState.Downloading => _localization.Format("Settings.Update.Downloading", service.AvailableVersion, service.DownloadProgress),
+            AppUpdateState.Ready => _localization.Format("Settings.Update.Ready", service.AvailableVersion),
+            AppUpdateState.Failed => _localization.Format("Settings.Update.Failed", service.Error),
+            _ => L("Settings.Update.Idle")
+        };
+        CheckUpdateButton.IsEnabled = service.IsSupported &&
+            service.State is not (AppUpdateState.Checking or AppUpdateState.Downloading or AppUpdateState.Ready);
+        RestartToUpdateButton.Visibility = service.State == AppUpdateState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        AutoCheckUpdatesBox.IsEnabled = service.IsSupported;
+        IncludePrereleaseBox.IsEnabled = service.IsSupported;
+    }
+
+    private async void CheckUpdateButton_Click(object sender, RoutedEventArgs e) =>
+        await _updateService.CheckAsync(userInitiated: true);
+
+    private void RestartToUpdateButton_Click(object sender, RoutedEventArgs e) =>
+        RestartToUpdateRequested?.Invoke(this, EventArgs.Empty);
+
     protected override void OnClosed(EventArgs e)
     {
+        _updateService.StateChanged -= OnUpdateStateChanged;
         _localization.CultureChanged -= OnCultureChanged;
         base.OnClosed(e);
     }

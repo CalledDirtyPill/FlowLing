@@ -26,6 +26,7 @@ public partial class App
     private ConfigManager _configManager = null!;
     private PromptManager _promptManager = null!;
     private TrayManager _trayManager = null!;
+    private AppUpdateService? _updateService;
     private BallWindow _ballWindow = null!;
     private MainWindow? _mainWindow;
     private ILocalizationService _localizationService = null!;
@@ -65,21 +66,23 @@ public partial class App
 
     private static Mutex? _singleInstanceMutex;
     private static EventWaitHandle? _activationEvent;
+    private static EventWaitHandle? _exitEvent;
     private bool _isFirstInstance;
 
     private bool EnsureSingleInstance()
     {
-        _singleInstanceMutex = new Mutex(true, @"Global\FlowLing_SingleInstance_C7E8A9B1", out _isFirstInstance);
+        _singleInstanceMutex = new Mutex(true, RunningInstance.SingleInstanceMutexName, out _isFirstInstance);
         if (_isFirstInstance)
         {
-            _activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Global\FlowLing_Activation_D3F4E5A6");
+            _activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, RunningInstance.ActivationEventName);
+            _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, RunningInstance.ExitEventName);
             StartActivationListener();
             return true;
         }
 
         try
         {
-            using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Global\FlowLing_Activation_D3F4E5A6");
+            using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, RunningInstance.ActivationEventName);
             signal.Set();
         }
         catch
@@ -94,13 +97,20 @@ public partial class App
     {
         Task.Run(() =>
         {
-            while (_activationEvent is not null)
+            while (_activationEvent is not null && _exitEvent is not null)
             {
                 try
                 {
-                    if (_activationEvent.WaitOne(TimeSpan.FromSeconds(30)))
+                    var signaled = WaitHandle.WaitAny([_activationEvent, _exitEvent], TimeSpan.FromSeconds(30));
+                    if (signaled == 0)
                     {
                         Dispatcher.BeginInvoke(() => ActivateExistingWindow());
+                    }
+                    else if (signaled == 1)
+                    {
+                        // The uninstaller asked us to leave (RunningInstance.RequestExitAndWait).
+                        Dispatcher.BeginInvoke(() => Shutdown());
+                        return;
                     }
                 }
                 catch (ObjectDisposedException)
@@ -196,6 +206,12 @@ public partial class App
         _trayManager.ExitRequested += (_, _) => Shutdown();
         _localizationService.CultureChanged += (_, _) => _trayManager.RefreshText();
 
+        _updateService = new AppUpdateService(_config.Updates);
+        _updateService.UpdateReadyInBackground += (_, _) => _trayManager.ShowBalloonTip(
+            L("Tray.UpdateReady.Title"),
+            _localizationService.Format("Tray.UpdateReady.Text", _updateService.AvailableVersion));
+        _updateService.Start();
+
         _hotkeyService.TranslationModeChanged += (_, active) =>
         {
             _mainWindow?.SetTranslationModeIndicator(active);
@@ -233,7 +249,7 @@ public partial class App
             _trayManager.SetTranslationModeState(false);
         }
 
-        ApplyLaunchAtStartup(_config.LaunchAtStartup);
+        StartupRegistration.Apply(_config.LaunchAtStartup);
 
         var hwndSource = System.Windows.Interop.HwndSource.FromHwnd(ballHwnd);
         hwndSource?.AddHook(WndProc);
@@ -717,8 +733,10 @@ public partial class App
                 _configManager,
                 _translateService,
                 _promptManager,
-                _localizationService);
+                _localizationService,
+                _updateService!);
             _mainWindow.SettingsApplying += ApplySettings;
+            _mainWindow.RestartToUpdateRequested += (_, _) => RestartToUpdate();
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);
         }
@@ -738,7 +756,8 @@ public partial class App
                     _configManager,
                     _translateService,
                     _promptManager,
-                    _localizationService);
+                    _localizationService,
+                    _updateService!);
                 ErrorLogger.Trace("OpenMainPanelForComparison: MainWindow created OK");
             }
             catch (Exception ex)
@@ -747,6 +766,7 @@ public partial class App
                 return;
             }
             _mainWindow.SettingsApplying += ApplySettings;
+            _mainWindow.RestartToUpdateRequested += (_, _) => RestartToUpdate();
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);
         }
@@ -788,6 +808,13 @@ public partial class App
         };
     }
 
+    /// <summary>Velopack's updater waits for this process to exit, so shut down normally to clean up.</summary>
+    private void RestartToUpdate()
+    {
+        if (_updateService?.PrepareRestartToApply() == true)
+            Shutdown();
+    }
+
     private bool ApplySettings(AppConfig updatedConfig)
     {
         if (!RegisterToggleHotkey(updatedConfig.Hotkey.ToggleTranslationMode))
@@ -803,7 +830,8 @@ public partial class App
         _translationCache.Enabled = _config.RecentTranslationCacheEnabled;
         _translateService.UpdateDiagnosticsOptions(CreateTranslationDiagnosticsOptions(_config));
         _textCaptureService = new TextCaptureService(_config.ClipboardFallback, _config.TextCapture);
-        ApplyLaunchAtStartup(_config.LaunchAtStartup);
+        StartupRegistration.Apply(_config.LaunchAtStartup);
+        _updateService?.Configure(_config.Updates);
 
         if (_config.Ball.StartEnabled)
             _hotkeyService.Enable();
@@ -884,33 +912,6 @@ public partial class App
         catch
         {
             return "";
-        }
-    }
-
-    private static void ApplyLaunchAtStartup(bool enabled)
-    {
-        const string runKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string valueName = "FlowLing";
-
-        try
-        {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runKeyPath, writable: true);
-            if (key == null)
-                return;
-
-            if (enabled)
-            {
-                var exePath = Environment.ProcessPath;
-                if (!string.IsNullOrWhiteSpace(exePath))
-                    key.SetValue(valueName, $"\"{exePath}\"");
-            }
-            else
-            {
-                key.DeleteValue(valueName, throwOnMissingValue: false);
-            }
-        }
-        catch
-        {
         }
     }
 
@@ -1119,6 +1120,7 @@ public partial class App
         _selectionPollTimer?.Stop();
         _selectionActivityGate.Invalidate();
         CancelCurrentTranslation();
+        _updateService?.Dispose();
         _trayManager.Dispose();
 
         var hwnd = new System.Windows.Interop.WindowInteropHelper(_ballWindow).Handle;
@@ -1130,6 +1132,7 @@ public partial class App
         _ballWindow.Close();
         _translateService.Dispose();
         _activationEvent?.Dispose();
+        _exitEvent?.Dispose();
         _singleInstanceMutex?.Dispose();
 
         base.OnExit(e);

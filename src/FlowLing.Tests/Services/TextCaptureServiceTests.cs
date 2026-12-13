@@ -622,7 +622,7 @@ public class TextCaptureServiceTests
     }
 
     [Fact]
-    public void LauncherPackage_UsesDedicatedUiaWorkerExecutableOnly()
+    public void Package_UsesDedicatedUiaWorkerExecutableOnly()
     {
         var root = FindRepositoryRoot();
         var appProject = File.ReadAllText(Path.Combine(
@@ -679,31 +679,21 @@ public class TextCaptureServiceTests
     }
 
     [Fact]
-    public void Packaging_UsesNativeLauncherWithAppSubdirectory()
+    public void Packaging_UsesVelopackWithASingleVersionSource()
     {
         var root = FindRepositoryRoot();
-        var launcherProject = File.ReadAllText(Path.Combine(
-            root,
-            "src",
-            "FlowLing.Launcher",
-            "FlowLing.Launcher.csproj"));
-        var launcherProgram = File.ReadAllText(Path.Combine(
-            root,
-            "src",
-            "FlowLing.Launcher",
-            "Program.cs"));
-        var standard = File.ReadAllText(Path.Combine(
-            root,
-            "docs",
-            "release",
-            "packaging-standard.md"));
+        var script = File.ReadAllText(Path.Combine(root, "tools", "publish-release.ps1"));
+        var props = File.ReadAllText(Path.Combine(root, "src", "Directory.Build.props"));
+        var program = File.ReadAllText(Path.Combine(root, "src", "FlowLing.App", "Program.cs"));
 
-        Assert.Contains("<AssemblyName>FlowLing</AssemblyName>", launcherProject);
-        Assert.Contains("<PublishAot>true</PublishAot>", launcherProject);
-        Assert.Contains("app", launcherProgram);
-        Assert.Contains("FlowLing.App.exe", launcherProgram);
-        Assert.Contains("FlowLing.exe", standard);
-        Assert.Contains("app/", standard);
+        Assert.Contains("vpk pack", script);
+        Assert.Contains("--mainExe \"FlowLing.App.exe\"", script);
+        Assert.Contains("-getProperty:Version", script);
+        Assert.Contains("<VersionPrefix>", props);
+        Assert.DoesNotContain("<AssemblyVersion>", props);
+        Assert.Contains("VelopackApp.Build()", program);
+        Assert.Contains("OnBeforeUninstallFastCallback", program);
+        Assert.False(Directory.Exists(Path.Combine(root, "src", "FlowLing.Launcher")));
     }
 
     [Fact]
@@ -712,7 +702,7 @@ public class TextCaptureServiceTests
         var script = File.ReadAllText(Path.Combine(
             FindRepositoryRoot(),
             "tools",
-            "publish-community-rc.ps1"));
+            "publish-release.ps1"));
 
         Assert.Contains("supportedUiCultures", script, StringComparison.OrdinalIgnoreCase);
         foreach (var culture in new[]

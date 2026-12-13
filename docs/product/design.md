@@ -158,9 +158,6 @@ FlowLing.Core
 
 FlowLing.UiaWorker
   isolated UI Automation worker process used by the text capture path
-
-FlowLing.Launcher
-  release package entry point
 ```
 
 The UI layer owns presentation and user interaction. Core services own configuration, capture, translation, validation, and security behavior. The UIA worker is isolated so UI Automation work does not have to run directly inside the main UI process.
@@ -213,7 +210,7 @@ The public package is a portable self-contained Windows zip. Users download the 
 Maintainers should create packages with:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish-community-rc.ps1
+powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1
 ```
 
 Packaging details are documented in `docs/release/packaging-standard.md`.

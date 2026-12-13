@@ -140,4 +140,21 @@
     <system:String x:Key="Settings.Models.Status.MissingKey">API key missing</system:String>
     <system:String x:Key="Settings.Models.Status.MissingModel">Model name missing</system:String>
     <system:String x:Key="Settings.Models.Status.Local">Local</system:String>
+    <system:String x:Key="Settings.About.Title">About &amp; updates</system:String>
+    <system:String x:Key="Settings.About.Version">FlowLing {0}</system:String>
+    <system:String x:Key="Settings.Update.Check">Check for updates</system:String>
+    <system:String x:Key="Settings.Update.Restart">Restart and update</system:String>
+    <system:String x:Key="Settings.Update.Idle">Updates come from GitHub Releases.</system:String>
+    <system:String x:Key="Settings.Update.Unsupported">This is not an installed copy (development build or portable folder), so it cannot update itself.</system:String>
+    <system:String x:Key="Settings.Update.Checking">Checking for updates…</system:String>
+    <system:String x:Key="Settings.Update.UpToDate">You are up to date.</system:String>
+    <system:String x:Key="Settings.Update.Downloading">Downloading {0}… {1}%</system:String>
+    <system:String x:Key="Settings.Update.Ready">Version {0} is downloaded and applies after a restart.</system:String>
+    <system:String x:Key="Settings.Update.Failed">Update check failed: {0}</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck">Check for updates automatically</system:String>
+    <system:String x:Key="Settings.Update.AutoCheck.Desc">Checks at startup and once a day, and downloads new versions in the background.</system:String>
+    <system:String x:Key="Settings.Update.Prerelease">Receive pre-releases</system:String>
+    <system:String x:Key="Settings.Update.Prerelease.Desc">Also get release candidates (RC): new features sooner, possibly less stable.</system:String>
+    <system:String x:Key="Tray.UpdateReady.Title">FlowLing update ready</system:String>
+    <system:String x:Key="Tray.UpdateReady.Text">{0} is downloaded and applies when FlowLing restarts.</system:String>
 </ResourceDictionary>

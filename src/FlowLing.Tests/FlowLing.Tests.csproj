@@ -14,6 +14,5 @@
   <ItemGroup>
     <ProjectReference Include="..\FlowLing.App\FlowLing.App.csproj" />
     <ProjectReference Include="..\FlowLing.Core\FlowLing.Core.csproj" />
-    <ProjectReference Include="..\FlowLing.Launcher\FlowLing.Launcher.csproj" />
   </ItemGroup>
 </Project>

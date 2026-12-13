@@ -47,7 +47,7 @@ Compare multiple configured engines side by side when you want to inspect differ
 
 ## Current Status
 
-FlowLing is in an initial public release candidate stage. Core translation workflows are usable, but text capture compatibility and translation reliability still vary across applications and model providers.
+FlowLing is publishing release candidates for 1.0. Core translation workflows are usable, but text capture compatibility and translation reliability still vary across applications and model providers.
 
 Known limitations are tracked in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
@@ -56,13 +56,12 @@ Known limitations are tracked in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - Global hotkey to enable or disable Translation Mode
 - Floating Ball for selected text
 - Quick Translate popup for short text
-- Main Panel Translation with context and engine selection
+- Main Panel Translation with engine selection; edit the translation and sync only the changes back to the source
 - Multi-engine comparison view
-- Local Ollama engine support
-- OpenAI-compatible cloud engine support, including OpenAI and DeepSeek
+- Any OpenAI-compatible endpoint: cloud providers, and Ollama, llama.cpp, LM Studio or vLLM on this machine or the local network
 - Markdown parsing with Markdig and WPF FlowDocument rendering
 - API keys encrypted at rest with Windows DPAPI CurrentUser
-- Portable Windows package format with an isolated UIA worker process
+- Installer with automatic updates; isolated UIA worker processes
 
 ## What FlowLing Is Not
 
@@ -81,16 +80,30 @@ Out of scope:
 - Windows 10 or Windows 11
 - .NET SDK version defined in [global.json](global.json) for development
 
-Release packages are self-contained and portable. Download the zip from GitHub Releases, extract it, and run `FlowLing.exe`; users do not need to install the .NET runtime separately.
+Release packages are self-contained; users do not need to install the .NET runtime.
+
+## Install, Update and Uninstall
+
+Download from [GitHub Releases](https://github.com/CalledDirtyPill/FlowLing/releases):
+
+- **`FlowLing-win-Setup.exe` (recommended)**: installs for the current user into `%LocalAppData%\FlowLing` without administrator rights, and adds Start menu and desktop shortcuts.
+- **`FlowLing-win-Portable.zip`**: extract it and run `FlowLing.exe`. The portable copy does not update itself.
+
+The installed copy checks GitHub Releases at startup and once a day, downloads new versions in the background and applies them after a restart. **Settings → General → About & updates** checks manually and offers **Restart and update**. Pre-releases (RC) are offered by default only to people already running one; the same section switches this.
+
+To uninstall, remove FlowLing in Windows **Settings → Apps**. Configuration and caches in `%APPDATA%\FlowLing` are kept; delete that folder if you want them gone.
+
+The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC"; choose **More info → Run anyway**.
 
 ## Engines
 
-FlowLing talks to any OpenAI-compatible `/chat/completions` endpoint, plus native Ollama.
+FlowLing talks to any OpenAI-compatible `/chat/completions` endpoint. Ollama is used through its OpenAI-compatible endpoint `http://localhost:11434/v1`; when only a host is entered, fetching models and testing the connection add `/v1` automatically.
 
 - **Provider presets**: pick OpenAI, DeepSeek, Zhipu GLM, Qwen (DashScope), Moonshot Kimi, Google Gemini, OpenRouter, SiliconFlow, Ollama, LM Studio, or Custom. A preset fills in the endpoint, and its vendor-specific request defaults are applied when requests are sent.
 - **Fetch models**: lists the models available to your key from the provider, so you don't have to type model names.
 - **Test connection**: sends one small real request and reports the result.
 - **Extra request parameters (JSON)**: merged into the request body after the preset defaults. Set a field to `null` to remove it, for example `{"temperature": null}`. Use this when a provider changes its API before FlowLing is updated.
+- **Servers on this machine or the local network**: requests to them carry `chat_template_kwargs.enable_thinking=false`, so hybrid reasoning models such as Qwen and GLM do not think before translating. Override it in the extra request parameters if you want thinking.
 - **Automatic adaptation**: if a provider rejects an optional parameter (for example `temperature`, `response_format`, `thinking`, or `max_tokens` in favor of `max_completion_tokens`), FlowLing retries without it and remembers the adjustment for that endpoint and model in `%AppData%\FlowLing\engine-compat.json`.
 
 FlowLing does not provide a hosted translation service. Text is sent only to the engine you configure.
@@ -116,19 +129,21 @@ cd src
 dotnet run --project FlowLing.App/FlowLing.App.csproj
 ```
 
-## Create a Release Candidate Package
+## Create a Release
 
-The release package is a portable multi-file directory package. For maintainers, use the packaging script instead of manually publishing individual projects:
+Maintainers use the release script instead of publishing projects by hand. The version is set only in `src/Directory.Build.props`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish-community-rc.ps1
+powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1
 ```
 
-The package is written under:
+The script runs the tests and uses [Velopack](https://velopack.io) to build the installer, the portable zip and the update feed under:
 
 ```text
-publish/community-rc/
+publish/release/releases/
 ```
+
+Upload every file in that folder to the same GitHub Release; installed copies update from its `releases.win.json` and `.nupkg`.
 
 Release package details are documented in [docs/release/packaging-standard.md](docs/release/packaging-standard.md).
 
