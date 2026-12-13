@@ -317,7 +317,9 @@ public partial class App
             if (resource == null)
                 return null;
 
-            using var icon = new System.Drawing.Icon(resource.Stream);
+            // Ask for the small-icon size of the current DPI (16, 20, 24...) so Windows takes the matching
+            // frame of Tray.ico; without a size the 32px frame was loaded and shrunk, blurring and shifting it.
+            using var icon = new System.Drawing.Icon(resource.Stream, System.Windows.Forms.SystemInformation.SmallIconSize);
             return (System.Drawing.Icon)icon.Clone();
         }
         catch
