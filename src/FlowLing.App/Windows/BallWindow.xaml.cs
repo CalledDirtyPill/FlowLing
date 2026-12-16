@@ -47,7 +47,6 @@ public partial class BallWindow : Window
     private Color HoverColor => _palette.Hover;
     private Color PressedColor => _palette.Pressed;
     private Color TextSelectedColor => _palette.TextSelected;
-    private Color TextUncertainColor => _palette.TextUncertain;
     private Color LongProcessingColor => _palette.LongProcessing;
     private Color SuccessColor => _palette.Success;
     private Color ErrorColor => _palette.Error;
@@ -57,7 +56,6 @@ public partial class BallWindow : Window
     private static readonly KeySpline EaseIn = new(0.4, 0, 1, 1);
     private static readonly KeySpline SoftSpring = new(0.2, 1.25, 0.32, 1);
     private static readonly KeySpline SmoothInOut = new(0.65, 0, 0.35, 1);
-    private static readonly KeySpline RollerCoaster = new(0.76, 0.08, 0.12, 1);
     // Like EaseOut but with a finite starting slope, so a late first frame cannot pop the hover scale.
     private static readonly KeySpline GentleOut = new(0.3, 0.3, 0.2, 1);
 
@@ -205,8 +203,8 @@ public partial class BallWindow : Window
     }
 
     /// <param name="transient">
-    /// True for clipboard-captured text: polling cannot re-verify it, so it only lives while the popup is
-    /// shown and is dropped by <see cref="RestoreBallState"/> once the popup closes.
+    /// True when the text was captured without a selection gesture: nothing will report the end of that
+    /// selection, so the text is dropped by <see cref="RestoreBallState"/> once the popup closes.
     /// </param>
     public void SetCachedText(string text, bool transient = false)
     {
@@ -220,27 +218,33 @@ public partial class BallWindow : Window
         SetBallState(BallVisualState.TextSelected);
     }
 
-    public void ShowActive()
+    /// <summary>The user selected text; its content is not known yet. Stays until the selection is cleared.</summary>
+    public void BeginSelection()
     {
-        SetBallState(BallVisualState.TextSelected);
+        _hasSelection = true;
+        _cachedOriginalText = "";
+        _cachedTextIsTransient = false;
+        _translationPanelContent = null;
+        _hasTranslationResult = false;
+        if (!_isPanelVisible)
+            SetBallState(BallVisualState.TextSelected);
     }
 
-    public void ShowUncertain()
+    /// <summary>The selection is gone while its popup is open: keep the popup, rest as idle once it closes.</summary>
+    public void EndSelectionWhenPopupCloses()
     {
-        if (string.IsNullOrWhiteSpace(_cachedOriginalText) && !_isPanelVisible)
-            SetBallState(BallVisualState.TextUncertain);
+        _hasSelection = false;
+        _cachedTextIsTransient = true;
     }
 
-    public void ShowIdle()
-    {
-        if (string.IsNullOrWhiteSpace(_cachedOriginalText) && !_isPanelVisible)
-            SetBallState(BallVisualState.Idle);
-    }
+    /// <summary>The ball shows that text is selected.</summary>
+    public bool IsSelectionShown => _hasSelection || !string.IsNullOrWhiteSpace(_cachedOriginalText);
 
     public bool IsPopupOpen => _isPanelVisible;
 
     public void ClearSelection()
     {
+        _hasSelection = false;
         _cachedOriginalText = "";
         _hasTranslationResult = false;
         _translationPanelContent = null;
@@ -336,6 +340,7 @@ public partial class BallWindow : Window
     {
         SetBallState(BallVisualState.Idle);
         _hasTranslationResult = false;
+        PopupTitleText.Text = L("Ball.Popup.Title");
         SetPopupMeta("");
         PopupResultText.Text = message;
         SetPopupActionsVisible(false);
@@ -462,7 +467,7 @@ public partial class BallWindow : Window
         {
             _ = Dispatcher.BeginInvoke(EnsurePanelHost, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
-        SetBallState(isActive && !string.IsNullOrWhiteSpace(_cachedOriginalText) ? BallVisualState.TextSelected : BallVisualState.Idle);
+        SetBallState(isActive && IsSelectionShown ? BallVisualState.TextSelected : BallVisualState.Idle);
     }
 
     // ════════════════════════════════════════════════════════════
@@ -499,8 +504,6 @@ public partial class BallWindow : Window
 
         if (!preserveSwirl)
             TransitionToNeutral(previousState);
-        else
-            SettleOuterIconLayer();
         ApplyBallState(state, previousState);
         if (state == BallVisualState.LongProcessing || IsPointerOverBall)
             ApplyHoverOverlay();
@@ -516,6 +519,7 @@ public partial class BallWindow : Window
     private bool IsPointerOverBall => BallRoot.IsMouseOver || PopupRoot.IsMouseOver;
 
     private bool _cachedTextIsTransient;
+    private bool _hasSelection;
 
     private void RestoreBallState()
     {
@@ -525,7 +529,7 @@ public partial class BallWindow : Window
             _cachedTextIsTransient = false;
         }
 
-        SetBallState(string.IsNullOrWhiteSpace(_cachedOriginalText) ? BallVisualState.Idle : BallVisualState.TextSelected);
+        SetBallState(IsSelectionShown ? BallVisualState.TextSelected : BallVisualState.Idle);
     }
 
     private void ApplyBallState(BallVisualState state, BallVisualState previousState)
@@ -536,10 +540,7 @@ public partial class BallWindow : Window
                 AnimateColor(CurrentColor(), IdleColor, ColorDuration, SmoothInOut);
                 break;
             case BallVisualState.TextSelected:
-                StartTextSelectedAnimation(weakened: false);
-                break;
-            case BallVisualState.TextUncertain:
-                StartTextSelectedAnimation(weakened: true);
+                StartTextSelectedAnimation();
                 break;
             case BallVisualState.LongProcessing:
                 StartLongProcessingAnimation();
@@ -573,17 +574,6 @@ public partial class BallWindow : Window
     ];
 
     /// <summary>
-    /// The outer icon layer (rotation + opacity) is owned by the uncertain state. Swirl-to-swirl changes
-    /// call StopAnimations, which would freeze an unfinished settle of this layer mid-way and leave it to be
-    /// snapped later, so those paths keep settling it from where it is.
-    /// </summary>
-    private void SettleOuterIconLayer()
-    {
-        SettleRotation(BallIconRotation, forward: false, inMotion: true);
-        AnimateDoubleTo(BallIcon, OpacityProperty, 1, NeutralDuration, SmoothInOut);
-    }
-
-    /// <summary>
     /// Moves every transform from wherever the previous state left it back to the neutral pose, starting
     /// from the current on-screen values so a state change never produces a single-frame jump. The next
     /// state's animations override what they own.
@@ -591,10 +581,8 @@ public partial class BallWindow : Window
     private void TransitionToNeutral(BallVisualState previousState)
     {
         var d = NeutralDuration;
-        AnimateDoubleTo(BallIcon, OpacityProperty, 1, d, SmoothInOut);
         AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleXProperty, 1, d, EaseOut);
         AnimateDoubleTo(BallIconScale, ScaleTransform.ScaleYProperty, 1, d, EaseOut);
-        SettleRotation(BallIconRotation, forward: false, inMotion: previousState == BallVisualState.TextUncertain);
         SettleRotation(SwirlRotorRotation, forward: true, inMotion: previousState == BallVisualState.LongProcessing);
 
         foreach (var (rotation, translate, scale) in SwirlPetalTransforms)
@@ -685,7 +673,6 @@ public partial class BallWindow : Window
         // Everything starts from the current on-screen values: this exit can interrupt a fade-in that is
         // still running. It ends directly in the hover pose when the pointer is on the ball, so nothing has
         // to be corrected after it finishes.
-        SettleOuterIconLayer();
         AnimateColor(CurrentColor(), hovered ? HoverColor : IdleColor, ColorDuration, SmoothInOut);
         AnimateSwirlPetalsTo(0, 0, 0, dur, SmoothInOut);
         SettleRotation(SwirlRotorRotation, forward: true, inMotion: swirlSpinning);
@@ -838,7 +825,6 @@ public partial class BallWindow : Window
     private Color ColorForCurrentState() => _currentVisualState switch
     {
         BallVisualState.TextSelected => TextSelectedColor,
-        BallVisualState.TextUncertain => TextUncertainColor,
         BallVisualState.LongProcessing => LongProcessingColor,
         BallVisualState.PreviewReady => SuccessColor,
         BallVisualState.Error => ErrorColor,
@@ -1058,24 +1044,10 @@ public partial class BallWindow : Window
 
     // ── TextSelected / TextSelectedSwirl ──
 
-    private void StartTextSelectedAnimation(bool weakened)
+    private void StartTextSelectedAnimation()
     {
-        var targetColor = weakened ? TextUncertainColor : TextSelectedColor;
-        AnimateColor(CurrentColor(), targetColor, ColorDuration, SmoothInOut);
-
-        if (!weakened)
-        {
-            AnimateSwirlPetalsToSwirlPose(TimeSpan.FromMilliseconds(260), SmoothInOut);
-            return;
-        }
-
-        // Uncertain text keeps the resting logo (TransitionToNeutral already brought the petals back) and
-        // turns the whole icon slowly instead.
-        AnimateDoubleTo(BallIcon, OpacityProperty, 0.88, NeutralDuration, SmoothInOut);
-        var spinStart = BallIconRotation.Angle;
-        var uncertainSpin = DoubleAnim(spinStart, spinStart - 360, TimeSpan.FromSeconds(3.8), RollerCoaster);
-        uncertainSpin.RepeatBehavior = RepeatBehavior.Forever;
-        TrackedBeginAnimation(BallIconRotation, RotateTransform.AngleProperty, uncertainSpin);
+        AnimateColor(CurrentColor(), TextSelectedColor, ColorDuration, SmoothInOut);
+        AnimateSwirlPetalsToSwirlPose(TimeSpan.FromMilliseconds(260), SmoothInOut);
     }
 
     // ── LongProcessing：TextSelectedSwirl + HoverOverlay + 2x spin ─────
@@ -1439,7 +1411,6 @@ public partial class BallWindow : Window
         Unset,
         Idle,
         TextSelected,
-        TextUncertain,
         LongProcessing,
         PreviewReady,
         Error

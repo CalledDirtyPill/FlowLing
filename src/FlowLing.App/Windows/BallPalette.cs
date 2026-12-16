@@ -12,7 +12,6 @@ internal sealed record BallPalette(
     Color Hover,
     Color Pressed,
     Color TextSelected,
-    Color TextUncertain,
     Color LongProcessing,
     Color Success,
     Color Error)
@@ -22,7 +21,6 @@ internal sealed record BallPalette(
         Hover: Color.FromRgb(0x5B, 0x5B, 0x65),
         Pressed: Color.FromRgb(0x4F, 0x4F, 0x58),
         TextSelected: Color.FromRgb(0x5F, 0x64, 0x70),
-        TextUncertain: Color.FromRgb(0x61, 0x5F, 0x70),
         LongProcessing: Color.FromRgb(0x5E, 0x65, 0x73),
         Success: Color.FromRgb(0x5F, 0x75, 0x67),
         Error: Color.FromRgb(0x7A, 0x5B, 0x58));
@@ -32,7 +30,6 @@ internal sealed record BallPalette(
         Hover: Color.FromRgb(0x52, 0x61, 0x7F),
         Pressed: Color.FromRgb(0x47, 0x55, 0x71),
         TextSelected: Color.FromRgb(0x4F, 0x64, 0x93),
-        TextUncertain: Color.FromRgb(0x58, 0x5F, 0x8A),
         LongProcessing: Color.FromRgb(0x4C, 0x63, 0x99),
         Success: Color.FromRgb(0x4F, 0x7A, 0x72),
         Error: Color.FromRgb(0x8A, 0x5A, 0x63));

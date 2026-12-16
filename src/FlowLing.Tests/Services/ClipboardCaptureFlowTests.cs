@@ -117,6 +117,41 @@ public class ClipboardCaptureFlowTests
     private static FlowLing.Core.Models.CaptureProbeResult Capture(FakeClipboard clipboard, ClipboardRestoreQueue restores) =>
         CaptureSelectionViaClipboard(clipboard, restores, WaitMs, lateGraceMs: WaitMs);
 
+    [Fact]
+    public void Short_first_wait_still_tries_the_second_key_variant()
+    {
+        var clipboard = new FakeClipboard("user text");
+        var restores = new ClipboardRestoreQueue();
+
+        var result = CaptureSelectionViaClipboard(clipboard, restores, WaitMs, WaitMs, firstWaitMs: 1);
+
+        Assert.False(result.Success);
+        Assert.Contains("SendCopyCommand", result.Timings.Keys);
+        Assert.Contains("SendCopyScanCodeCommand", result.Timings.Keys);
+        Assert.Equal("user text", clipboard.Content);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Single_attempt_gives_up_quickly_and_learns_nothing(bool scanCodeFirst)
+    {
+        var clipboard = new FakeClipboard("user text");
+        var restores = new ClipboardRestoreQueue();
+        var forgotten = 0;
+
+        var result = CaptureSelectionViaClipboard(clipboard, restores, WaitMs, WaitMs,
+            preferScanCodeFirst: scanCodeFirst, onScanCodePreferenceFailed: () => forgotten++, singleAttempt: true);
+
+        Assert.False(result.Success);
+        Assert.Equal(0, forgotten);
+        Assert.Equal("user text", clipboard.Content);
+        Assert.DoesNotContain("WaitForLateClipboard", result.Timings.Keys);
+        Assert.NotEqual(
+            result.Timings.ContainsKey("SendCopyCommand"),
+            result.Timings.ContainsKey("SendCopyScanCodeCommand"));
+    }
+
     private sealed class FakeClipboard : IClipboardCapturePort
     {
         private uint _sequence = 1;

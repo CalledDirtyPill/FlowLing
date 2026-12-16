@@ -8,6 +8,7 @@ This list tracks known limitations for the 1.0 release candidates.
 
 - Text selection capture depends on Windows UI Automation first, with clipboard fallback for apps that do not expose selected text reliably.
 - Some apps with custom UI, browser-embedded views, PDF readers, chat clients, remote desktops, or elevated processes may fail to expose selected text.
+- Terminals never get a simulated copy, because Ctrl+C without a selection interrupts the running program; only terminals whose selection is readable through UI Automation work. Editors such as VS Code are copied from only after text was selected.
 - Clipboard fallback briefly uses the system clipboard and then restores the previous text; if another program changes the clipboard meanwhile, FlowLing leaves it alone. Be careful with sensitive content.
 
 ## Translation Reliability

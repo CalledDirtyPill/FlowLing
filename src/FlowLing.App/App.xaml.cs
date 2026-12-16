@@ -31,26 +31,32 @@ public partial class App
     private MainWindow? _mainWindow;
     private ILocalizationService _localizationService = null!;
 
-    private System.Windows.Threading.DispatcherTimer? _selectionPollTimer;
+    private System.Windows.Threading.DispatcherTimer? _fullscreenTimer;
     private string _lastSelectedText = "";
     private string _lastTranslationResult = "";
     private readonly RecentTranslationCache _translationCache = new(TranslationCacheCapacity);
     // Quick results shown with a notice (unverified or declared untranslatable), so a cache hit keeps it.
     private readonly Dictionary<string, TranslationOutcome> _notedCachedTranslations = new(StringComparer.Ordinal);
-    private readonly SelectionPollingActivityGate _selectionActivityGate = new(
-        TimeSpan.FromSeconds(1),
-        TimeSpan.FromMilliseconds(80),
-        TimeSpan.FromMilliseconds(300));
+    private readonly SelectionGestureMonitor _selectionGestures = new();
     private readonly SelectionCaptureCoordinator _selectionCaptureCoordinator = new(
         TimeSpan.FromMilliseconds(50));
     private ClipboardPreferenceLearner _clipboardPreferenceLearner = null!;
     private CancellationTokenSource? _translateCts;
     private AppConfig _config = null!;
-    private bool _isPollingSelection;
+    /// <summary>Changes with every selection gesture and every clear; stale UIA checks compare against it.</summary>
+    private long _gestureId;
+    /// <summary>The gesture <see cref="_lastSelectedText"/> was read for, so hovering does not read it again.</summary>
+    private long _capturedGestureId = -1;
+    private bool _hasSelectionGesture;
+    /// <summary>The ball lit up for the current selection, even if UIA has put it out since.</summary>
+    private bool _selectionPromised;
+    /// <summary>UIA looked twice and saw no selection, so a copy is unlikely to find any.</summary>
+    private bool _uiaSawNoSelection;
+    private int _runningSelectionChecks;
     private bool _lastSelectionRequiresClipboardFallback;
     private bool _isCopying;
     private int _selectionGeneration;
-    private int _selectionPollTick;
+    private int _selectionCheckCount;
     private int _registeredHotkeyModifiers;
     private int _registeredHotkeyVk;
     private bool _diagnosticHotkeyRegistered;
@@ -61,7 +67,12 @@ public partial class App
     private string _cachedForegroundProcessName = "";
     private const int ToggleHotkeyId = 1;
     private const int DiagnosticHotkeyId = 2;
-    private const int InputObservationIntervalMs = 40;
+    private const int FullscreenCheckIntervalMs = 250;
+    // Copies normally land within about 100 ms; UIA may take its whole 500 ms before the copy even starts.
+    private const int NoTextHintDelayMs = 350;
+    private const int NoTextHintDelayWithUiaMs = 800;
+    private const int SelectionSettleMs = 40;
+    private const int SelectionRecheckMs = 160;
     private const int TranslationCacheCapacity = 50;
 
     private static Mutex? _singleInstanceMutex;
@@ -227,13 +238,15 @@ public partial class App
             _trayManager.SetTranslationModeState(active);
             if (active)
             {
-                _selectionActivityGate.Activate(Environment.TickCount64);
-                _selectionPollTimer?.Start();
+                _selectionGestures.Start();
+                _fullscreenTimer?.Start();
             }
             else
             {
-                _selectionPollTimer?.Stop();
-                _selectionActivityGate.Invalidate();
+                _fullscreenTimer?.Stop();
+                _selectionGestures.Stop();
+                _gestureId++;
+                _hasSelectionGesture = false;
                 _lastSelectedText = "";
                 _lastTranslationResult = "";
                 _lastSelectionRequiresClipboardFallback = false;
@@ -261,23 +274,17 @@ public partial class App
         if (AppFeatureFlags.DiagnosticsEnabled)
             RegisterDiagnosticHotkey(_config.Hotkey.TextCaptureDiagnostics);
 
-        _selectionPollTimer = new System.Windows.Threading.DispatcherTimer
+        _fullscreenTimer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(InputObservationIntervalMs)
+            Interval = TimeSpan.FromMilliseconds(FullscreenCheckIntervalMs)
         };
-        _selectionPollTimer.Tick += async (_, _) =>
-        {
-            try
-            {
-                await PollSelection();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[FlowLing] PollSelection crashed: {ex}");
-            }
-        };
+        _fullscreenTimer.Tick += (_, _) => UpdateFullscreenVisibility();
+        _selectionGestures.Gesture += kind => Dispatcher.BeginInvoke(() => OnSelectionGesture(kind));
         if (_hotkeyService.IsTranslationMode)
-            _selectionPollTimer.Start();
+        {
+            _fullscreenTimer.Start();
+            _selectionGestures.Start();
+        }
     }
 
     private async Task RunBallGeometryProbe(BallGeometryProbeOptions options)
@@ -331,118 +338,119 @@ public partial class App
         }
     }
 
-    private async Task PollSelection()
+    private void UpdateFullscreenVisibility()
     {
-        if (!_hotkeyService.IsTranslationMode) return;
+        if (!_hotkeyService.IsTranslationMode || !_config.Ball.HideInFullscreen)
+            return;
 
-        if (_config.Ball.HideInFullscreen)
+        var isFullscreen = NativeMethods.TryIsForegroundFullscreen();
+        if (isFullscreen == _isBallHiddenForFullscreen)
+            return;
+        _isBallHiddenForFullscreen = isFullscreen;
+        _ballWindow.SetMode(!isFullscreen);
+    }
+
+    /// <summary>
+    /// The only source of the ball's selected state. A text gesture shows it at once; UIA is asked once per
+    /// gesture, to fetch the text ahead of the hover and to take back a wrong guess, instead of being polled
+    /// after every pause of the mouse.
+    /// </summary>
+    private void OnSelectionGesture(SelectionGestureKind kind)
+    {
+        if (!_hotkeyService.IsTranslationMode || _isBallHiddenForFullscreen)
+            return;
+
+        _gestureId++;
+        _uiaSawNoSelection = false;
+        // Moving a window or a scrollbar promises nothing by itself.
+        _selectionPromised = _ballWindow.IsSelectionShown;
+        if (kind == SelectionGestureKind.Cleared)
         {
-            var isFullscreen = NativeMethods.TryIsForegroundFullscreen();
-            if (isFullscreen && !_isBallHiddenForFullscreen)
-            {
-                _isBallHiddenForFullscreen = true;
-                _ballWindow.SetMode(false);
-                return;
-            }
-            if (!isFullscreen && _isBallHiddenForFullscreen)
-            {
-                _isBallHiddenForFullscreen = false;
-                _ballWindow.SetMode(true);
-            }
-            if (isFullscreen)
-                return;
+            _hasSelectionGesture = false;
+            _selectionPromised = false;
+            if (_ballWindow.IsPopupOpen)
+                _ballWindow.EndSelectionWhenPopupCloses();
+            else
+                ClearCurrentSelection();
+            return;
         }
 
-        var foregroundHwnd = GetForegroundWindow();
-        if (!NativeMethods.TryGetLastInputTick(out var inputTick)) return;
-        var nowMs = Environment.TickCount64;
-        var pollDecision = _selectionActivityGate.Observe(inputTick, foregroundHwnd, nowMs);
-        if (!pollDecision.ShouldRunFast) return;
-        if (IsCurrentProcessWindow(foregroundHwnd)) return;
-        if (_isPollingSelection) return;
+        if (IsCurrentProcessWindow(GetForegroundWindow()))
+            return;
 
-        _isPollingSelection = true;
+        _hasSelectionGesture = true;
+        // Only the clipboard can read these apps, and it is left alone until the user hovers the ball.
+        var clipboardOnly = IsForegroundClipboardPreferred();
+        if (kind == SelectionGestureKind.TextSelected ||
+            (kind == SelectionGestureKind.KeyboardSelected && clipboardOnly))
+        {
+            BeginSelection();
+        }
+
+        if (!clipboardOnly)
+            _ = CheckSelectionAsync(_gestureId);
+    }
+
+    private void BeginSelection()
+    {
+        _lastSelectedText = "";
+        _lastTranslationResult = "";
+        _lastSelectionRequiresClipboardFallback = false;
+        _selectionGeneration++;
+        CancelCurrentTranslation();
+        _selectionPromised = true;
+        _ballWindow.BeginSelection();
+    }
+
+    private async Task CheckSelectionAsync(long gestureId)
+    {
+        var hwnd = GetForegroundWindow();
+        bool IsCurrent(long id) =>
+            id == _gestureId &&
+            _hasSelectionGesture &&
+            _hotkeyService.IsTranslationMode &&
+            GetForegroundWindow() == hwnd;
+
+        _selectionCheckCount++;
+        _runningSelectionChecks++;
         try
         {
-            _selectionPollTick++;
-            var foregroundClipboardPreferred = IsForegroundClipboardPreferred();
-            if (foregroundClipboardPreferred)
+            // "Empty" is believed only the second time: some apps publish a new selection a moment late.
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                if (string.IsNullOrEmpty(_lastSelectedText))
-                    _ballWindow.ShowUncertain();
-                else if (_lastSelectionRequiresClipboardFallback && !_ballWindow.IsPopupOpen)
+                await Task.Delay(attempt == 0 ? SelectionSettleMs : SelectionRecheckMs);
+                var decision = await _selectionCaptureCoordinator.CaptureAsync(
+                    gestureId,
+                    IsCurrent,
+                    () => _textCaptureService.GetSelectedTextResponseWithoutClipboardAsync(useDeepSearch: false),
+                    () => _textCaptureService.GetSelectedTextResponseWithoutClipboardAsync(useDeepSearch: true));
+                if (!IsCurrent(gestureId) || _ballWindow.IsPopupOpen)
+                    return;
+
+                if (decision.Outcome == SelectionCaptureOutcome.Selected &&
+                    decision.Response?.Text is { } text && !string.IsNullOrWhiteSpace(text))
                 {
-                    ClearCurrentSelection();
-                    _ballWindow.ShowUncertain();
-                }
-                return;
-            }
-
-            var generation = _selectionActivityGate.CurrentGeneration;
-            var decision = await _selectionCaptureCoordinator.CaptureAsync(
-                generation,
-                currentGeneration => IsCurrentSelectionObservation(
-                    currentGeneration,
-                    inputTick,
-                    foregroundHwnd),
-                () => _textCaptureService.GetSelectedTextResponseWithoutClipboardAsync(
-                    useDeepSearch: false),
-                () => _textCaptureService.GetSelectedTextResponseWithoutClipboardAsync(
-                    useDeepSearch: true),
-                allowDeep: pollDecision.ShouldScheduleDeep);
-
-            switch (decision.Outcome)
-            {
-                case SelectionCaptureOutcome.Selected:
-                {
-                    var text = decision.Response?.Text ?? "";
-                    if (string.IsNullOrWhiteSpace(text))
-                        return;
-
-                    if (text == _lastSelectedText)
-                    {
-                        if (!_ballWindow.IsPopupOpen)
-                            _ballWindow.ShowActive();
-                    }
-                    else
-                        SetCurrentSelection(text);
-
+                    _capturedGestureId = gestureId;
+                    SetCurrentSelection(text);
                     return;
                 }
-                case SelectionCaptureOutcome.AuthoritativeEmpty:
-                    if (string.IsNullOrEmpty(_lastSelectedText))
-                        _ballWindow.ShowIdle();
-                    else if (!_ballWindow.IsPopupOpen)
-                        ClearCurrentSelection();
-                    return;
-                case SelectionCaptureOutcome.Indeterminate:
-                case SelectionCaptureOutcome.Stale:
-                default:
+
+                if (decision.Outcome != SelectionCaptureOutcome.AuthoritativeEmpty)
                     return;
             }
+
+            // The gesture itself stays valid: a hover may still find text that UIA cannot see.
+            _uiaSawNoSelection = true;
+            ClearCurrentSelection();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[FlowLing] CheckSelection crashed: {ex}");
         }
         finally
         {
-            _isPollingSelection = false;
+            _runningSelectionChecks--;
         }
-    }
-
-    private bool IsCurrentSelectionObservation(
-        long generation,
-        uint expectedInputTick,
-        IntPtr expectedForegroundHwnd)
-    {
-        if (!_hotkeyService.IsTranslationMode ||
-            generation != _selectionActivityGate.CurrentGeneration)
-        {
-            return false;
-        }
-
-        var foregroundHwnd = GetForegroundWindow();
-        return foregroundHwnd == expectedForegroundHwnd &&
-            !IsCurrentProcessWindow(foregroundHwnd) &&
-            NativeMethods.TryGetLastInputTick(out var inputTick) &&
-            inputTick == expectedInputTick;
     }
 
     private static bool IsCurrentProcessWindow(IntPtr hwnd)
@@ -473,18 +481,53 @@ public partial class App
         bool allowPreferenceLearning = true,
         CancellationToken hoverCancellationToken = default)
     {
-        var text = await RefreshCurrentText(
-            allowClipboardFallback: true,
-            allowPreferenceLearning);
-        hoverCancellationToken.ThrowIfCancellationRequested();
+        // Remember the gesture now: UIA may put the ball out while this capture is still running, and a user
+        // who selected something is owed an answer either way. Merely passing over a resting ball stays silent.
+        var gestureId = _gestureId;
+        var expectsText = _selectionPromised || _ballWindow.IsSelectionShown;
+        var hinted = false;
+        var text = ReuseCapturedSelection();
+        if (text is null)
+        {
+            var capture = RefreshCurrentText(allowClipboardFallback: true, allowPreferenceLearning);
+            var hintDelay = IsForegroundClipboardPreferred() || _uiaSawNoSelection
+                ? NoTextHintDelayMs
+                : NoTextHintDelayWithUiaMs;
+            // Answer before the last attempts have timed out. The capture goes on: if a slow app still
+            // delivers text, the translation simply replaces the hint.
+            if (expectsText &&
+                await Task.WhenAny(capture, Task.Delay(hintDelay)) != capture &&
+                gestureId == _gestureId &&
+                !hoverCancellationToken.IsCancellationRequested)
+            {
+                hinted = true;
+                _ballWindow.EndSelectionWhenPopupCloses();
+                _ballWindow.ShowHint(L("Ball.Hint.NoText"), BallHintKind.NoText);
+            }
+            text = await capture;
+        }
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            ClearCurrentSelection();
-            if (showNoTextHint)
-                _ballWindow.ShowHint(L("Ball.Hint.NoText"), BallHintKind.NoText);
+            // Close the petals even when the pointer has already left, unless something new was selected.
+            if (gestureId == _gestureId)
+            {
+                _hasSelectionGesture = false;
+                _selectionPromised = false;
+                if (hinted)
+                {
+                    // Clearing the ball would close the hint that is already on screen.
+                    ForgetSelection();
+                    return null;
+                }
+
+                ClearCurrentSelection();
+                if ((showNoTextHint || expectsText) && !hoverCancellationToken.IsCancellationRequested)
+                    _ballWindow.ShowHint(L("Ball.Hint.NoText"), BallHintKind.NoText);
+            }
             return null;
         }
+        hoverCancellationToken.ThrowIfCancellationRequested();
 
         if (!IsDefaultEngineReady())
         {
@@ -728,16 +771,36 @@ public partial class App
         bool allowPreferenceLearning = true)
     {
         var foregroundProcessName = GetForegroundProcessNameCached();
+        var gestureId = _gestureId;
+        var clipboardMode = ClipboardCopyPolicy.Decide(
+            ExplainAppCategory.FromProcess(foregroundProcessName), _hasSelectionGesture);
+        if (clipboardMode == ClipboardCopyMode.Full && _uiaSawNoSelection)
+            clipboardMode = ClipboardCopyMode.Quick;
+
+        // UIA has just answered twice for this very gesture: do not ask a third time, and do not learn from
+        // the copy, which may be a whole line nobody selected.
+        if (allowClipboardFallback && _uiaSawNoSelection)
+        {
+            var copied = await _textCaptureService.GetSelectedTextClipboardOnlyAsync(clipboardMode);
+            if (!string.IsNullOrWhiteSpace(copied))
+            {
+                _capturedGestureId = gestureId;
+                SetCurrentSelection(copied, requiresClipboardFallback: true);
+            }
+            return copied;
+        }
 
         // Preferred processes go straight to the clipboard, except for periodic UIA re-probes; without
         // them a process that was learned once (e.g. after a slow UIA response) could never recover.
         if (allowClipboardFallback &&
+            clipboardMode != ClipboardCopyMode.Never &&
             IsForegroundClipboardPreferred() &&
             !_clipboardPreferenceLearner.ShouldReprobeUiAutomation(foregroundProcessName))
         {
-            var clipboardText = await _textCaptureService.GetSelectedTextClipboardOnlyAsync();
+            var clipboardText = await _textCaptureService.GetSelectedTextClipboardOnlyAsync(clipboardMode);
             if (!string.IsNullOrWhiteSpace(clipboardText))
             {
+                _capturedGestureId = gestureId;
                 SetCurrentSelection(clipboardText, requiresClipboardFallback: true);
                 if (allowPreferenceLearning)
                     RecordCaptureForPreference(foregroundProcessName, TextCaptureSource.Clipboard);
@@ -747,7 +810,8 @@ public partial class App
 
         var capture = await _textCaptureService.GetSelectedTextResultAsync(
             allowClipboardFallback: allowClipboardFallback,
-            useDeepSearch: true);
+            useDeepSearch: true,
+            clipboardMode: clipboardMode);
 
         // When UIA authoritatively saw no selection but the clipboard still produced text (e.g. editors
         // that copy the whole line on Ctrl+C), the clipboard text is not evidence that UIA is broken.
@@ -760,9 +824,22 @@ public partial class App
         }
 
         if (!string.IsNullOrWhiteSpace(capture.Text))
+        {
+            _capturedGestureId = gestureId;
             SetCurrentSelection(capture.Text, capture.UsedClipboardFallback);
+        }
 
         return capture.Text;
+    }
+
+    /// <summary>The text already read for the selection that is still in place, or null.</summary>
+    private string? ReuseCapturedSelection()
+    {
+        if (!_hasSelectionGesture || _capturedGestureId != _gestureId || string.IsNullOrWhiteSpace(_lastSelectedText))
+            return null;
+
+        SetCurrentSelection(_lastSelectedText, _lastSelectionRequiresClipboardFallback);
+        return _lastSelectedText;
     }
 
     private void SetCurrentSelection(string text, bool requiresClipboardFallback = false)
@@ -776,20 +853,24 @@ public partial class App
 
         _lastSelectedText = text;
         _lastSelectionRequiresClipboardFallback = requiresClipboardFallback;
-        // Clipboard-captured text must reach the ball too; otherwise the Translating hint maps to Idle
-        // and the ball snaps out of the uncertain spin instead of entering LongProcessing. Such text cannot
-        // be re-verified by polling, so the ball drops it as soon as its popup closes.
-        _ballWindow.SetCachedText(text, transient: requiresClipboardFallback);
+        // Without a gesture nothing will report that the selection ended, so the ball keeps the text only
+        // while its popup is open.
+        _ballWindow.SetCachedText(text, transient: !_hasSelectionGesture);
     }
 
     private void ClearCurrentSelection()
+    {
+        ForgetSelection();
+        _ballWindow.ClearSelection();
+    }
+
+    private void ForgetSelection()
     {
         _lastSelectedText = "";
         _lastTranslationResult = "";
         _lastSelectionRequiresClipboardFallback = false;
         _selectionGeneration++;
         CancelCurrentTranslation();
-        _ballWindow.ClearSelection();
     }
 
     private void CancelCurrentTranslation()
@@ -903,25 +984,6 @@ public partial class App
         _mainWindow.OpenComparison(sourceText);
     }
 
-    private async Task RunWithSelectionPollingPaused(Func<Task> action)
-    {
-        var shouldResumePolling = _selectionPollTimer?.IsEnabled == true;
-        _selectionPollTimer?.Stop();
-        _selectionActivityGate.Invalidate();
-        try
-        {
-            await action();
-        }
-        finally
-        {
-            if (shouldResumePolling && _hotkeyService.IsTranslationMode)
-            {
-                _selectionActivityGate.Activate(Environment.TickCount64);
-                _selectionPollTimer?.Start();
-            }
-        }
-    }
-
     public MainProcessSnapshot CreateMainProcessSnapshot(IReadOnlyCollection<Window> windows)
     {
         return new MainProcessSnapshot
@@ -930,8 +992,8 @@ public partial class App
             MainWindows = windows.Count(window => window is MainWindow),
             DiagnosticsWindows = windows.Count(window => window is TextCaptureDiagnosticsWindow),
             BallWindows = windows.Count(window => window.GetType().Name == "BallWindow"),
-            SelectionPollTicks = _selectionPollTick,
-            IsSelectionPolling = _isPollingSelection
+            SelectionPollTicks = _selectionCheckCount,
+            IsSelectionPolling = _runningSelectionChecks > 0
         };
     }
 
@@ -1251,8 +1313,8 @@ public partial class App
             return;
         }
 
-        _selectionPollTimer?.Stop();
-        _selectionActivityGate.Invalidate();
+        _fullscreenTimer?.Stop();
+        _selectionGestures.Dispose();
         CancelCurrentTranslation();
         _updateService?.Dispose();
         _trayManager.Dispose();

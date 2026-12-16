@@ -196,7 +196,7 @@ public class BallDesignContractTests
     public void New_selection_invalidates_previous_main_panel_handoff_content()
     {
         var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));
-        var setCachedText = MethodBlock(source, "SetCachedText", "ShowActive");
+        var setCachedText = MethodBlock(source, "SetCachedText", "public void BeginSelection");
 
         Assert.Contains("if (text == _cachedOriginalText)", setCachedText);
         Assert.Contains("_translationPanelContent = null", setCachedText);

@@ -93,17 +93,22 @@ public partial class TextCaptureService
     private static CaptureProbeResult GetSelectedTextViaClipboardResultOnCurrentThread(
         int waitTimeoutMs,
         ClipboardProbeProgress? progress = null,
-        bool preferScanCodeFirst = false)
+        bool preferScanCodeFirst = false,
+        bool singleAttempt = false,
+        int? firstWaitMs = null,
+        int lateGraceMs = LateClipboardGraceMs)
     {
         var result = CaptureSelectionViaClipboard(
             SystemClipboardPort.Instance,
             ClipboardRestores,
             waitTimeoutMs,
-            LateClipboardGraceMs,
+            lateGraceMs,
             progress,
             preferScanCodeFirst,
             ClearScanCodePreferredForegroundProcess,
-            RecordScanCodePreferredForegroundProcess);
+            RecordScanCodePreferredForegroundProcess,
+            singleAttempt,
+            firstWaitMs);
 
         // Restore soon, but after the caller already has its result.
         try
@@ -130,7 +135,9 @@ public partial class TextCaptureService
         ClipboardProbeProgress? progress = null,
         bool preferScanCodeFirst = false,
         Action? onScanCodePreferenceFailed = null,
-        Action? onScanCodePreferenceLearned = null)
+        Action? onScanCodePreferenceLearned = null,
+        bool singleAttempt = false,
+        int? firstWaitMs = null)
     {
         progress ??= new ClipboardProbeProgress();
         var totalStopwatch = Stopwatch.StartNew();
@@ -191,7 +198,7 @@ public partial class TextCaptureService
         }
 
         // Returns how long the wait took, or null when the clipboard did not change.
-        long? SendAndWait(string sendStage, Action send, string waitStage, string readStage)
+        long? SendAndWait(string sendStage, Action send, string waitStage, string readStage, int timeoutMs)
         {
             var sendStopwatch = Stopwatch.StartNew();
             try
@@ -208,7 +215,7 @@ public partial class TextCaptureService
 
             var waitStopwatch = Stopwatch.StartNew();
             progress.StartStage(waitStage);
-            var changed = WaitForChange(waitTimeoutMs);
+            var changed = WaitForChange(timeoutMs);
             timings[waitStage] = waitStopwatch.ElapsedMilliseconds;
             progress.CompleteStage(waitStage, waitStopwatch.ElapsedMilliseconds);
             if (!changed)
@@ -228,11 +235,12 @@ public partial class TextCaptureService
                 timings["WaitForModifierKeysReleased"] = modifierWait.ElapsedMilliseconds;
                 progress.CompleteStage("WaitForModifierKeysReleased", modifierWait.ElapsedMilliseconds);
 
-                var virtualKeyWait = SendAndWait("SendCopyCommand", port.SendCopy, "WaitForClipboard", "ReadClipboardAfterChange");
-                if (string.IsNullOrEmpty(result))
+                var virtualKeyWait = SendAndWait("SendCopyCommand", port.SendCopy, "WaitForClipboard", "ReadClipboardAfterChange",
+                    firstWaitMs ?? waitTimeoutMs);
+                if (string.IsNullOrEmpty(result) && !singleAttempt)
                 {
                     var scanCodeWait = SendAndWait("SendCopyScanCodeCommand", port.SendCopyScanCode,
-                        "WaitForClipboardAfterScanCode", "ReadClipboardAfterScanCode");
+                        "WaitForClipboardAfterScanCode", "ReadClipboardAfterScanCode", waitTimeoutMs);
 
                     // Virtual-key Ctrl+C was ignored for the whole wait but scan codes worked at once
                     // (Foxit): remember the process so the next capture sends scan codes first.
@@ -248,11 +256,11 @@ public partial class TextCaptureService
             {
                 timings["ScanCodePreferred"] = 1;
                 SendAndWait("SendCopyScanCodeCommand", port.SendCopyScanCode,
-                    "WaitForClipboardAfterScanCode", "ReadClipboardAfterScanCode");
+                    "WaitForClipboardAfterScanCode", "ReadClipboardAfterScanCode", waitTimeoutMs);
             }
 
             var lateStopwatch = Stopwatch.StartNew();
-            if (string.IsNullOrEmpty(result))
+            if (string.IsNullOrEmpty(result) && !singleAttempt)
             {
                 progress.StartStage("WaitForLateClipboard");
                 var changed = WaitForChange(lateGraceMs);
@@ -278,7 +286,8 @@ public partial class TextCaptureService
                 restoreQueue.Schedule(port, previousClipboard, port.GetSequenceNumber());
         }
 
-        if (preferScanCodeFirst && string.IsNullOrEmpty(result))
+        // A single attempt usually means nothing was selected, which says nothing about the key variant.
+        if (preferScanCodeFirst && !singleAttempt && string.IsNullOrEmpty(result))
         {
             onScanCodePreferenceFailed?.Invoke();
             timings["ScanCodePreferredCleared"] = 1;

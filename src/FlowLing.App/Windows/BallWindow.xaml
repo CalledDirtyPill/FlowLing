@@ -207,10 +207,6 @@
                                                 ScaleY="1"
                                                 CenterX="512"
                                                 CenterY="512"/>
-                                <RotateTransform x:Name="BallIconRotation"
-                                                 Angle="0"
-                                                 CenterX="512"
-                                                 CenterY="512"/>
                             </TransformGroup>
                         </Canvas.RenderTransform>
                         <Canvas.Resources>

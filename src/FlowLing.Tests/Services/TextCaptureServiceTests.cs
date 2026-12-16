@@ -23,38 +23,6 @@ public class TextCaptureServiceTests
     }
 
     [Fact]
-    public void SelectionPolling_ObservesInputBeforeCaptureBusyGuard()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(), "src", "FlowLing.App", "App.xaml.cs"));
-        var pollSelection = MethodBlock(
-            app,
-            "private async Task PollSelection()",
-            "private static bool IsCurrentProcessWindow");
-
-        Assert.True(
-            pollSelection.IndexOf("_selectionActivityGate.Observe", StringComparison.Ordinal) <
-            pollSelection.IndexOf("if (_isPollingSelection) return;", StringComparison.Ordinal));
-        Assert.Contains("_selectionCaptureCoordinator.CaptureAsync", pollSelection);
-    }
-
-    [Fact]
-    public void SelectionPolling_AppliesOnlyTerminalStructuredOutcomes()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(), "src", "FlowLing.App", "App.xaml.cs"));
-        var pollSelection = MethodBlock(
-            app,
-            "private async Task PollSelection()",
-            "private static bool IsCurrentProcessWindow");
-
-        Assert.Contains("SelectionCaptureOutcome.Selected", pollSelection);
-        Assert.Contains("SelectionCaptureOutcome.AuthoritativeEmpty", pollSelection);
-        Assert.Contains("ClearCurrentSelection();", pollSelection);
-        Assert.DoesNotContain("RunDeferredSelectionVerificationLoop", pollSelection);
-    }
-
-    [Fact]
     public void Constructor_DefaultEnablesClipboardFallback()
     {
         var service = new TextCaptureService();
@@ -759,129 +727,53 @@ public class TextCaptureServiceTests
     }
 
     [Fact]
-    public void UiaBackgroundPolling_IsGatedByRecentInputActivity()
+    public void SelectedState_FollowsGesturesAndAsksUiaOncePerGesture()
     {
         var root = FindRepositoryRoot();
         var app = File.ReadAllText(Path.Combine(root, "src", "FlowLing.App", "App.xaml.cs"));
-        var nativeMethods = File.ReadAllText(Path.Combine(
-            root,
-            "src",
-            "FlowLing.Core",
-            "Services",
-            "Interop",
-            "NativeMethods.cs"));
+        var ball = File.ReadAllText(Path.Combine(root, "src", "FlowLing.App", "Windows", "BallWindow.xaml.cs"));
+        var gesture = MethodBlock(app, "private void OnSelectionGesture(", "private void BeginSelection()");
+        var check = MethodBlock(app, "private async Task CheckSelectionAsync(", "private static bool IsCurrentProcessWindow");
 
-        Assert.Contains("SelectionPollingActivityGate", app);
-        Assert.Contains("NativeMethods.TryGetLastInputTick(out var inputTick)", app);
-        Assert.Contains("if (!pollDecision.ShouldRunFast)", app);
-        Assert.Contains("pollDecision.ShouldScheduleDeep", app);
-        Assert.DoesNotContain("BoundedSelectionVerifyCadence", app);
-        Assert.Contains("GetLastInputInfo", nativeMethods);
-
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-        var tryGetLastInputTick = pollSelection.IndexOf(
-            "if (!NativeMethods.TryGetLastInputTick(out var inputTick)) return;",
-            StringComparison.Ordinal);
-        var observe = pollSelection.IndexOf("_selectionActivityGate.Observe", StringComparison.Ordinal);
-        var fastGate = pollSelection.IndexOf("if (!pollDecision.ShouldRunFast)", StringComparison.Ordinal);
-        var currentProcessGate = pollSelection.IndexOf("IsCurrentProcessWindow(foregroundHwnd)", StringComparison.Ordinal);
-        var busyGate = pollSelection.IndexOf("if (_isPollingSelection) return;", StringComparison.Ordinal);
-        var fastCapture = pollSelection.IndexOf("_selectionCaptureCoordinator.CaptureAsync", StringComparison.Ordinal);
-
-        Assert.True(tryGetLastInputTick >= 0);
-        Assert.True(tryGetLastInputTick < observe);
-        Assert.True(observe < fastGate);
-        Assert.True(fastGate < currentProcessGate);
-        Assert.True(currentProcessGate < busyGate);
-        Assert.True(busyGate < fastCapture);
-        Assert.DoesNotContain("Environment.TickCount", nativeMethods);
+        Assert.Contains("if (!clipboardOnly)", gesture);
+        Assert.Contains("_ = CheckSelectionAsync(_gestureId);", gesture);
+        Assert.Contains("_ballWindow.EndSelectionWhenPopupCloses();", gesture);
+        // A check for an older gesture, or one that finishes while a popup is open, must change nothing.
+        Assert.Contains("id == _gestureId", check);
+        Assert.Contains("if (!IsCurrent(gestureId) || _ballWindow.IsPopupOpen)", check);
+        Assert.Contains("if (decision.Outcome != SelectionCaptureOutcome.AuthoritativeEmpty)", check);
+        Assert.DoesNotContain("PollSelection", app);
+        Assert.DoesNotContain("Uncertain", ball);
     }
 
     [Fact]
-    public void SelectionInputObservation_IsFrequentButUiaRemainsGateControlled()
+    public void HoverWithoutText_ClosesThePetalsEvenIfThePointerLeftAndSaysSoOtherwise()
     {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(), "src", "FlowLing.App", "App.xaml.cs"));
-        var pollSelection = MethodBlock(
-            app,
-            "private async Task PollSelection()",
-            "private static bool IsCurrentProcessWindow");
+        var app = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "FlowLing.App", "App.xaml.cs"));
+        var hover = MethodBlock(app, "private async Task<string?> TranslateCurrentSelection(", "private async Task<string?> ExplainSelection(");
+        var expects = hover.IndexOf("var expectsText = _selectionPromised", StringComparison.Ordinal);
+        var capture = hover.IndexOf("RefreshCurrentText(allowClipboardFallback: true", StringComparison.Ordinal);
+        var clear = hover.IndexOf("ClearCurrentSelection();", StringComparison.Ordinal);
+        var cancel = hover.IndexOf("hoverCancellationToken.ThrowIfCancellationRequested();", StringComparison.Ordinal);
 
-        Assert.Contains("InputObservationIntervalMs = 40", app);
-        Assert.Contains("Interval = TimeSpan.FromMilliseconds(InputObservationIntervalMs)", app);
-        Assert.DoesNotContain("SelectionPollIntervalMs", app);
-        Assert.Contains("if (!pollDecision.ShouldRunFast) return;", pollSelection);
-        Assert.True(
-            pollSelection.IndexOf("_selectionActivityGate.Observe", StringComparison.Ordinal) <
-            pollSelection.IndexOf("_selectionCaptureCoordinator.CaptureAsync", StringComparison.Ordinal));
+        // Regressions: UIA put the ball out first, or the pointer left first, and nothing was said or closed.
+        Assert.True(expects >= 0 && expects < capture);
+        Assert.True(capture < clear && clear < cancel);
+        Assert.Contains("if (gestureId == _gestureId)", hover);
+        Assert.Contains("BallHintKind.NoText", hover);
+        // The hint comes before the last attempts time out, and late text still wins over it.
+        Assert.Contains("await Task.WhenAny(capture, Task.Delay(hintDelay)) != capture", hover);
+        Assert.Contains("text = await capture;", hover);
     }
 
     [Fact]
-    public void UiaBackgroundPolling_ActivatesGateWhenPollingStartsOrResumes()
+    public void SelectionGestures_AreSampledWithoutGlobalHooks()
     {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var translationModeHandler = app[
-            app.IndexOf("_hotkeyService.TranslationModeChanged", StringComparison.Ordinal)..
-            app.IndexOf("if (_config.Ball.StartEnabled)", StringComparison.Ordinal)];
-        var pauseMethod = MethodBlock(
-            app,
-            "private async Task RunWithSelectionPollingPaused(Func<Task> action)",
-            "public MainProcessSnapshot CreateMainProcessSnapshot");
+        var monitor = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "src", "FlowLing.Core", "Services", "SelectionGestureMonitor.cs"));
 
-        Assert.Contains("_selectionActivityGate.Activate(Environment.TickCount64)", translationModeHandler);
-        Assert.Contains("_selectionActivityGate.Activate(Environment.TickCount64)", pauseMethod);
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_UsesFastSearchBeforeDeferredDeepVerification()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-
-        Assert.Contains("_selectionCaptureCoordinator.CaptureAsync", pollSelection);
-        Assert.Contains("useDeepSearch: false", pollSelection);
-        Assert.Contains("useDeepSearch: true", pollSelection);
-        Assert.Contains("allowDeep: pollDecision.ShouldScheduleDeep", pollSelection);
-        Assert.DoesNotContain("ShouldUseDeepSelectionSearch", app);
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_DeferredVerificationIsDebouncedSerializedAndCancelable()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pauseMethod = MethodBlock(
-            app,
-            "private async Task RunWithSelectionPollingPaused(Func<Task> action)",
-            "public MainProcessSnapshot CreateMainProcessSnapshot");
-        var exitMethod = MethodBlock(
-            app,
-            "protected override void OnExit(ExitEventArgs e)",
-            "[DllImport(\"user32.dll\")]");
-
-        Assert.Contains("SelectionCaptureCoordinator", app);
-        Assert.DoesNotContain("DeferredSelectionVerificationDelayMs", app);
-        Assert.DoesNotContain("_deferredSelectionVerificationGate", app);
-        Assert.DoesNotContain("_isRunningDeferredSelectionVerification", app);
-        Assert.Contains("_selectionActivityGate.Invalidate();", pauseMethod);
-        Assert.Contains("_selectionActivityGate.Invalidate();", exitMethod);
-
-        var translationModeHandler = app[
-            app.IndexOf("_hotkeyService.TranslationModeChanged", StringComparison.Ordinal)..
-            app.IndexOf("if (_config.Ball.StartEnabled)", StringComparison.Ordinal)];
-        Assert.Contains("_selectionActivityGate.Invalidate();", translationModeHandler);
-        Assert.DoesNotContain("RunDeferredSelectionVerificationLoop", app);
+        Assert.DoesNotContain("SetWindowsHookEx", monitor);
+        Assert.Contains("GetCursorInfo", monitor);
     }
 
     [Fact]
@@ -898,21 +790,6 @@ public class TextCaptureServiceTests
         Assert.Contains("SelectionCaptureOutcome.Indeterminate", coordinator);
         Assert.Contains("SelectionCaptureOutcome.AuthoritativeEmpty", app);
         Assert.Contains("GetSelectedTextResponseWithoutClipboardAsync", service);
-    }
-
-    [Fact]
-    public void DeferredDeepVerification_InputChangeCompletesOnlyObservedGeneration()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(), "src", "FlowLing.App", "App.xaml.cs"));
-        var refreshMethod = MethodBlock(
-            app,
-            "private bool IsCurrentSelectionObservation",
-            "private static bool IsCurrentProcessWindow");
-
-        Assert.Contains("generation != _selectionActivityGate.CurrentGeneration", refreshMethod);
-        Assert.Contains("inputTick == expectedInputTick", refreshMethod);
-        Assert.Contains("foregroundHwnd == expectedForegroundHwnd", refreshMethod);
     }
 
     [Fact]
@@ -938,91 +815,6 @@ public class TextCaptureServiceTests
         Assert.Contains("currentOffscreen", boundedSearch);
         Assert.DoesNotContain("IsElementOffscreen(current)", boundedSearch);
         Assert.DoesNotContain("GetParent(current)", boundedSearch);
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_DoesNotClearExistingSelectionBeforeBoundedVerification()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-        var indeterminateBranch = pollSelection[
-            pollSelection.IndexOf("case SelectionCaptureOutcome.Indeterminate:", StringComparison.Ordinal)..
-            pollSelection.IndexOf("default:", StringComparison.Ordinal)];
-
-        Assert.DoesNotContain("RequiredEmptyVerificationsBeforeClear()", app);
-        Assert.DoesNotContain("ShouldKeepSelectionDuringFastMiss()", pollSelection);
-        Assert.DoesNotContain("ClearCurrentSelection();", indeterminateBranch);
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_KeepsBallActiveWhenSameSelectionIsStillDetected()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-        var sameSelectionBranch = pollSelection[pollSelection.IndexOf("if (text == _lastSelectedText)", StringComparison.Ordinal)..pollSelection.IndexOf("SetCurrentSelection(text);", StringComparison.Ordinal)];
-
-        Assert.Contains("_ballWindow.ShowActive();", sameSelectionBranch);
-        Assert.Contains("_ballWindow.ShowActive();", sameSelectionBranch);
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_DoesNotDowngradeOpenPopupWhenSameSelectionIsDetected()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-        var sameSelectionBranch = pollSelection[pollSelection.IndexOf("if (text == _lastSelectedText)", StringComparison.Ordinal)..pollSelection.IndexOf("SetCurrentSelection(text);", StringComparison.Ordinal)];
-
-        Assert.Contains("if (!_ballWindow.IsPopupOpen)", sameSelectionBranch);
-        Assert.True(
-            sameSelectionBranch.IndexOf("if (!_ballWindow.IsPopupOpen)", StringComparison.Ordinal) <
-            sameSelectionBranch.IndexOf("_ballWindow.ShowActive();", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_ClearsExistingSelectionOnlyAfterCurrentDeferredDeepMiss()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-        var emptyBranch = pollSelection[
-            pollSelection.IndexOf("case SelectionCaptureOutcome.AuthoritativeEmpty:", StringComparison.Ordinal)..
-            pollSelection.IndexOf("case SelectionCaptureOutcome.Indeterminate:", StringComparison.Ordinal)];
-
-        Assert.Contains("ClearCurrentSelection();", emptyBranch);
-        Assert.Contains("if (!_ballWindow.IsPopupOpen)", emptyBranch);
-    }
-
-    [Fact]
-    public void UiaBackgroundPolling_KeepsUncertainApplicationsOutOfDeepMissClearing()
-    {
-        var app = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "FlowLing.App",
-            "App.xaml.cs"));
-        var pollSelection = MethodBlock(app, "private async Task PollSelection()", "private static bool IsCurrentProcessWindow");
-        var clipboardPreferredBranch = pollSelection[
-            pollSelection.IndexOf("if (foregroundClipboardPreferred)", StringComparison.Ordinal)..
-            pollSelection.IndexOf("var generation", StringComparison.Ordinal)];
-
-        Assert.Contains("!_ballWindow.IsPopupOpen", clipboardPreferredBranch);
-        Assert.Contains("_ballWindow.ShowUncertain();", clipboardPreferredBranch);
-        Assert.DoesNotContain("verifiedEmptySelection", clipboardPreferredBranch);
     }
 
     [Fact]

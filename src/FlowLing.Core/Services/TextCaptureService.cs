@@ -27,6 +27,13 @@ public partial class TextCaptureService
     private const int ClipboardOperationRetryDelayMs = 25;
     private const int SendInputKeyHoldMs = 20;
     private const int MinimumClipboardTimeoutMs = 1000;
+    private const int QuickClipboardTimeoutMs = 400;
+    // A hover that finds nothing must say so while the user is still waiting: 1.5 s in all instead of 3.5 s.
+    // Copies normally land within 100 ms, and a slow answer to the first key press is still caught during the
+    // second wait.
+    private const int HoverFirstCopyWaitMs = 400;
+    private const int HoverSecondCopyWaitMs = 600;
+    private const int HoverLateCopyGraceMs = 500;
     private const int MinimumDiagnosticClipboardTimeoutMs = 1200;
     internal const int LateClipboardGraceMs = 1500;
     private const int ClipboardOperationOverheadMs = 2000;
@@ -87,8 +94,11 @@ public partial class TextCaptureService
     /// Async version that dispatches to the existing clipboard STA thread instead of
     /// wasting a ThreadPool thread that immediately blocks on the STA thread.
     /// </summary>
-    public async Task<string> GetSelectedTextClipboardOnlyAsync()
+    public async Task<string> GetSelectedTextClipboardOnlyAsync(ClipboardCopyMode mode = ClipboardCopyMode.Full)
     {
+        if (mode == ClipboardCopyMode.Never)
+            return "";
+
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero || IsOwnProcessWindow(hwnd))
             return "";
@@ -96,7 +106,7 @@ public partial class TextCaptureService
         try
         {
             return await _clipboardSta.RunAsync(
-                () => GetSelectedTextViaClipboard(_clipboardTimeoutMs)
+                () => GetSelectedTextViaClipboard(_clipboardTimeoutMs, mode)
             ).ConfigureAwait(false);
         }
         catch (ObjectDisposedException)
@@ -110,7 +120,8 @@ public partial class TextCaptureService
     /// Avoids the ThreadPool→STA double hop that the sync version incurs via Task.Run.
     /// </summary>
     public async Task<TextCaptureResult> GetSelectedTextResultAsync(
-        bool allowClipboardFallback = true, bool useDeepSearch = true)
+        bool allowClipboardFallback = true, bool useDeepSearch = true,
+        ClipboardCopyMode clipboardMode = ClipboardCopyMode.Full)
     {
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero || IsOwnProcessWindow(hwnd))
@@ -136,7 +147,7 @@ public partial class TextCaptureService
             ? TextCaptureResult.Empty with { UiaReportedNoSelection = true }
             : TextCaptureResult.Empty;
 
-        if (!allowClipboardFallback)
+        if (!allowClipboardFallback || clipboardMode == ClipboardCopyMode.Never)
             return empty;
 
         // Clipboard fallback via STA thread
@@ -145,7 +156,7 @@ public partial class TextCaptureService
             try
             {
                 var clipboardText = await _clipboardSta.RunAsync(
-                    () => GetSelectedTextViaClipboard(_clipboardTimeoutMs)
+                    () => GetSelectedTextViaClipboard(_clipboardTimeoutMs, clipboardMode)
                 ).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(clipboardText))
                     return new TextCaptureResult(clipboardText, TextCaptureSource.Clipboard)
@@ -1138,8 +1149,28 @@ public partial class TextCaptureService
         }
     }
 
+    /// <summary>Runs on the clipboard STA thread.</summary>
+    private static string GetSelectedTextViaClipboard(int waitTimeoutMs, ClipboardCopyMode mode)
+    {
+        return mode == ClipboardCopyMode.Quick
+            ? GetSelectedTextViaClipboardResultOnCurrentThread(
+                QuickClipboardTimeoutMs,
+                preferScanCodeFirst: IsScanCodePreferredForegroundProcess(),
+                singleAttempt: true).Text
+            : GetSelectedTextViaClipboard(waitTimeoutMs);
+    }
+
     internal static string GetSelectedTextViaClipboard(int waitTimeoutMs)
     {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            return GetSelectedTextViaClipboardResultOnCurrentThread(
+                HoverSecondCopyWaitMs,
+                preferScanCodeFirst: IsScanCodePreferredForegroundProcess(),
+                firstWaitMs: HoverFirstCopyWaitMs,
+                lateGraceMs: HoverLateCopyGraceMs).Text;
+        }
+
         return GetSelectedTextViaClipboardResult(
             waitTimeoutMs,
             IsScanCodePreferredForegroundProcess()).Text;

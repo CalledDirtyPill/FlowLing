@@ -28,7 +28,7 @@ public class BallAnimationContinuityTests
         var end = app.IndexOf("private void ClearCurrentSelection", start, StringComparison.Ordinal);
         var block = app[start..end];
 
-        Assert.Contains("_ballWindow.SetCachedText(text, transient: requiresClipboardFallback);", block);
+        Assert.Contains("_ballWindow.SetCachedText(text, transient: !_hasSelectionGesture);", block);
         Assert.DoesNotContain("if (!requiresClipboardFallback)", block);
     }
 
@@ -91,7 +91,7 @@ public class BallAnimationContinuityTests
         var app = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "App.xaml.cs"));
 
         // Every non-signal state of explain mode leans blue; success and error keep their own hue.
-        foreach (var color in new[] { explain.Idle, explain.Hover, explain.Pressed, explain.TextSelected, explain.TextUncertain, explain.LongProcessing })
+        foreach (var color in new[] { explain.Idle, explain.Hover, explain.Pressed, explain.TextSelected, explain.LongProcessing })
             Assert.True(color.B > color.R + 20, $"{color} is not in the blue family.");
         Assert.NotEqual(translate.Idle, explain.Idle);
         Assert.True(explain.Error.R > explain.Error.B);
