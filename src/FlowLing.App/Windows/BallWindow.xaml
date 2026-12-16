@@ -10,6 +10,10 @@
         Width="52" Height="52"
         ResizeMode="NoResize">
     <Window.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="ScrollBarStyle.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#E5E7EB"/>
         <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#242428"/>
         <Style x:Key="PopupButton" TargetType="Button">
@@ -174,6 +178,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        </ResourceDictionary>
     </Window.Resources>
     <Grid x:Name="BallRoot"
           MouseEnter="HoverArea_MouseEnter"

@@ -944,6 +944,7 @@ public partial class App
                 _localizationService,
                 _updateService!);
             _mainWindow.SettingsApplying += ApplySettings;
+            _mainWindow.ExplainModeToggled += (_, enabled) => SetExplainMode(enabled);
             _mainWindow.RestartToUpdateRequested += (_, _) => RestartToUpdate();
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);
@@ -974,6 +975,7 @@ public partial class App
                 return;
             }
             _mainWindow.SettingsApplying += ApplySettings;
+            _mainWindow.ExplainModeToggled += (_, enabled) => SetExplainMode(enabled);
             _mainWindow.RestartToUpdateRequested += (_, _) => RestartToUpdate();
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);

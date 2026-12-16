@@ -4,6 +4,48 @@ namespace FlowLing.Tests.Services;
 
 public class MainWindowProductContractTests
 {
+    [Fact]
+    public void FilledControls_HaveNoBorder_WhichWouldShowAsAnOutline()
+    {
+        var xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "MainWindow.xaml"));
+        var checkBox = StyleBlock(xaml, "<Style TargetType=\"CheckBox\">");
+        var primary = StyleBlock(xaml, "<Style x:Key=\"PrimaryButton\"");
+
+        Assert.Contains("<Rectangle x:Name=\"SwitchTrack\"", checkBox);
+        Assert.DoesNotContain("Stroke=", checkBox);
+        Assert.DoesNotContain("BorderBrush", checkBox);
+        Assert.Contains("<Setter Property=\"BorderThickness\" Value=\"0\"/>", primary);
+        Assert.DoesNotContain("BorderBrush", primary);
+    }
+
+    [Fact]
+    public void ExplainModeSwitch_TakesEffectWithoutApply_HoweverTheWindowWasOpened()
+    {
+        var xaml = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "MainWindow.xaml"));
+        var app = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "App.xaml.cs"));
+
+        Assert.Contains("Checked=\"ExplainModeBox_Changed\"", xaml);
+        Assert.Contains("Unchecked=\"ExplainModeBox_Changed\"", xaml);
+        Assert.Equal(
+            app.Split("_mainWindow = new MainWindow(").Length,
+            app.Split("_mainWindow.ExplainModeToggled += (_, enabled) => SetExplainMode(enabled);").Length);
+    }
+
+    [Fact]
+    public void Motion_FollowsTheWindowsAnimationSetting()
+    {
+        var motion = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "FlowLing.App", "Windows", "Motion.cs"));
+
+        Assert.Contains("IsEnabled => SystemParameters.ClientAreaAnimation", motion);
+    }
+
+    private static string StyleBlock(string xaml, string openingTag)
+    {
+        var start = xaml.IndexOf(openingTag, StringComparison.Ordinal);
+        Assert.True(start >= 0, openingTag);
+        return xaml[start..xaml.IndexOf("</Style>", start, StringComparison.Ordinal)];
+    }
+
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Fact]

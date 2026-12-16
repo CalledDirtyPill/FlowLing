@@ -92,6 +92,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public void SetTranslationModeIndicator(bool isActive) => IsTranslationModeOn = isActive;
 
     public event Func<AppConfig, bool>? SettingsApplying;
+    public event EventHandler<bool>? ExplainModeToggled;
 
     public MainWindow(
         ConfigManager configManager,
@@ -103,6 +104,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ErrorLogger.Trace("MainWindow ctor: InitializeComponent start");
         InitializeComponent();
         ErrorLogger.Trace("MainWindow ctor: InitializeComponent done");
+        TabIndicator.Attach(RootTabs, vertical: false);
+        TabIndicator.Attach(SettingsCategoryTabs, vertical: true);
         _configManager = configManager;
         _translateService = translateService;
         _promptManager = promptManager;
@@ -209,6 +212,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var result = await _translateService.Translate(request, CancellationToken.None, engineId);
             ClearSyncFeedback();
             SetOutputText(result);
+            Motion.FadeIn(OutputTextBox);
             _lastTranslationText = result;
             _pairSourceText = text;
             _pairTargetLanguage = request.TargetLanguage;
@@ -1254,9 +1258,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         StatusText.Text = _localization.Format(_translationStatusKey, _translationStatusArguments);
         TranslationMetaText.Text = LocalizeBuiltInModelText(TranslationMetaText.Text);
         HotkeyStatusText.Text = L("Settings.Hotkey.Hint");
-        TranslateButton.Content = TranslateButton.IsEnabled
-            ? L(LocalizationKeys.MainPanelTranslate)
-            : L("MainPanel.Status.Translating");
+        // The idle label follows its DynamicResource. Replacing the button's Content here dropped the
+        // "Ctrl Enter" badge and left later label changes invisible.
+        if (!TranslateButton.IsEnabled && _translationStatusKey == "MainPanel.Status.Translating")
+            TranslateButtonText.Text = L("MainPanel.Status.Translating");
         RefreshEngineList();
         PopulateEngineSelectors();
     }
@@ -1267,10 +1272,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _translationStatusArguments = arguments;
         StatusText.Text = _localization.Format(key, arguments);
         TranslationMetaText.Text = meta;
-        StatusDot.Fill = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
+        Motion.SetFill(StatusDot, (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!);
+        Motion.SetPulse(StatusDot, color == StatusBusy);
     }
 
-    /// <summary>The ball's right-click menu switched explain mode; keep the settings page in step.</summary>
+    /// <summary>A mode rather than a preference: it switches at once, like the same item in the ball's menu.</summary>
+    private void ExplainModeBox_Changed(object sender, RoutedEventArgs e)
+    {
+        // Equal when the settings were just loaded or the ball's menu made the change.
+        var enabled = ExplainModeBox.IsChecked == true;
+        if (enabled != _config.ExplainMode)
+            ExplainModeToggled?.Invoke(this, enabled);
+    }
+
+    /// <summary>Explain mode was switched, here or in the ball's menu; keep the settings page in step.</summary>
     public void SetExplainMode(bool enabled)
     {
         _config.ExplainMode = enabled;
