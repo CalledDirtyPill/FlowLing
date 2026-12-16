@@ -6,7 +6,7 @@
       AssemblyVersion/FileVersion are derived from VersionPrefix. Clear VersionSuffix for a stable release.
     -->
     <VersionPrefix>1.0.0</VersionPrefix>
-    <VersionSuffix>rc.2</VersionSuffix>
+    <VersionSuffix>rc.3</VersionSuffix>
 
     <!-- 产品元数据 -->
     <Product>FlowLing</Product>
