@@ -71,7 +71,8 @@ public static class EngineProbe
         Model = config.Model,
         UseStructuredOutput = config.UseStructuredOutput,
         ProviderPreset = config.ProviderPreset,
-        ExtraBody = config.ExtraBody
+        ExtraBody = config.ExtraBody,
+        MaxOutputTokens = config.MaxOutputTokens
     };
     internal static IReadOnlyList<string> ParseModelIds(string body, string arrayProperty, string idProperty)
     {

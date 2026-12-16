@@ -31,44 +31,26 @@ public class ComparisonSlot : INotifyPropertyChanged
     public ComparisonSlotState State
     {
         get => _state;
-        set
-        {
-            if (SetField(ref _state, value))
-            {
-                OnPropertyChanged(nameof(StatusText));
-                OnPropertyChanged(nameof(DisplayText));
-            }
-        }
+        set => SetField(ref _state, value);
     }
 
     public string? TranslatedText
     {
         get => _translatedText;
-        set
-        {
-            if (SetField(ref _translatedText, value))
-                OnPropertyChanged(nameof(DisplayText));
-        }
+        set => SetField(ref _translatedText, value);
     }
 
+    /// <summary>A message, or the resource key of one (<c>TranslationValidationException.MessageCode</c>).</summary>
     public string? ErrorMessage
     {
         get => _errorMessage;
-        set
-        {
-            if (SetField(ref _errorMessage, value))
-                OnPropertyChanged(nameof(DisplayText));
-        }
+        set => SetField(ref _errorMessage, value);
     }
 
     public long ElapsedMs
     {
         get => _elapsedMs;
-        set
-        {
-            if (SetField(ref _elapsedMs, value))
-                OnPropertyChanged(nameof(StatusText));
-        }
+        set => SetField(ref _elapsedMs, value);
     }
 
     public string? EngineName
@@ -82,18 +64,6 @@ public class ComparisonSlot : INotifyPropertyChanged
         get => _modelId;
         set => SetField(ref _modelId, value);
     }
-
-    public string StatusText => State switch
-    {
-        ComparisonSlotState.Translating => "翻译中...",
-        ComparisonSlotState.Completed => ElapsedMs > 0 ? $"完成 · {ElapsedMs / 1000.0:F1}s" : "完成",
-        ComparisonSlotState.Error => "错误",
-        _ => ""
-    };
-
-    public string DisplayText =>
-        TranslatedText
-        ?? (State == ComparisonSlotState.Error ? ErrorMessage ?? "未知错误" : "");
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

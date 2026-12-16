@@ -98,11 +98,55 @@ public sealed class EngineStatusTextConverter : IValueConverter
         {
             EngineSetupState.Incomplete when string.IsNullOrWhiteSpace(engine.Model) => L("Settings.Models.Status.MissingModel"),
             EngineSetupState.Incomplete => L("Settings.Models.Status.MissingKey"),
-            EngineSetupState.Local => $"{L("Settings.Models.Status.Local")} · {engine.Model}",
-            _ => engine.Model
+            EngineSetupState.Local => $"{ShortModelName(engine.Model)} · {L("Settings.Models.Status.Local")}",
+            _ => ShortModelName(engine.Model)
         };
     }
 
+    /// <summary>Self-hosted servers often name a model by its file path; only the file name tells models apart.</summary>
+    internal static string ShortModelName(string model)
+    {
+        var name = model.Trim().TrimEnd('\\', '/');
+        var isPath = name.Contains('\\') || name.StartsWith('/');
+        return isPath ? name[(name.LastIndexOfAny(['\\', '/']) + 1)..] : name;
+    }
+
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Footer of a comparison card from its state and duration.</summary>
+public sealed class ComparisonStatusConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        static string L(string key) => Application.Current?.TryFindResource(key) as string ?? key;
+        var elapsed = values.Length > 1 && values[1] is long ms and > 0 ? $" · {ms / 1000.0:F1}s" : "";
+        return values[0] switch
+        {
+            ComparisonSlotState.Translating => L("MainPanel.Status.Translating"),
+            ComparisonSlotState.Completed => L("Compare.Status.Done") + elapsed,
+            ComparisonSlotState.Error => L("Compare.Status.Error"),
+            _ => ""
+        };
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Body of a comparison card: the translation, or why there is none.</summary>
+public sealed class ComparisonTextConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values[0] is string { Length: > 0 } translation)
+            return translation;
+        return values[1] is string { Length: > 0 } error
+            ? Application.Current?.TryFindResource(error) as string ?? error
+            : "";
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }

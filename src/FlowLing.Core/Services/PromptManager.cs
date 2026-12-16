@@ -25,7 +25,7 @@ public class PromptManager
             JoinPrompt(_config.FlowLingPrompt, TranslationProtocol.SystemPrompt),
             TargetLanguageCode: ToLanguageCode(targetLanguage),
             Mode: TranslationMode.Quick,
-            MaxOutputTokens: TranslationTokenBudget.Calculate(sourceText, TranslationMode.Quick),
+            MaxOutputTokens: TranslationTokenBudget.Calculate(sourceText),
             AlternateTargetLanguage: alternate,
             AlternateTargetLanguageCode: ToLanguageCode(alternate));
     }
@@ -42,7 +42,7 @@ public class PromptManager
             JoinPrompt(stylePrompt, TranslationProtocol.SystemPrompt),
             TargetLanguageCode: ToLanguageCode(targetLanguage),
             Mode: TranslationMode.MainPanel,
-            MaxOutputTokens: TranslationTokenBudget.Calculate(sourceText, TranslationMode.MainPanel),
+            MaxOutputTokens: TranslationTokenBudget.Calculate(sourceText),
             AlternateTargetLanguage: alternate,
             AlternateTargetLanguageCode: ToLanguageCode(alternate));
     }
@@ -97,7 +97,7 @@ public class PromptManager
             TranslationProtocol.SourceSyncSystemPrompt,
             TargetLanguageCode: ToLanguageCode(sourceLanguage),
             Mode: TranslationMode.SourceSync,
-            MaxOutputTokens: TranslationTokenBudget.Calculate(longer, TranslationMode.SourceSync),
+            MaxOutputTokens: TranslationTokenBudget.Calculate(longer),
             SyncSource: segment.Source,
             SyncPreviousTranslation: segment.PreviousTranslation);
     }

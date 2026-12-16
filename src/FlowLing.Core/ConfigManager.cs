@@ -431,7 +431,7 @@ public class ConfigManager
                 ToggleTranslationMode = "Ctrl+Q",
                 TextCaptureDiagnostics = "Ctrl+Shift+Q"
             },
-            Ball = new BallConfig { Behavior = "alwaysShow", StartEnabled = true },
+            Ball = new BallConfig { Behavior = "alwaysShow", StartEnabled = true, FirstUseTipPending = true },
             TextCapture = new TextCaptureConfig
             {
                 UiaDeepTimeoutMs = 500,

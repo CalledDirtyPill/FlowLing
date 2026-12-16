@@ -6,33 +6,22 @@ namespace FlowLing.Tests.Services;
 public class TranslationTokenBudgetTests
 {
     [Fact]
-    public void Calculate_ShortQuickText_UsesSafeMinimum()
+    public void Calculate_ShortText_UsesSafeMinimum()
     {
-        Assert.Equal(128, TranslationTokenBudget.Calculate("hello", TranslationMode.Quick));
+        Assert.Equal(128, TranslationTokenBudget.Calculate("hello"));
     }
 
     [Fact]
-    public void Calculate_LongQuickText_DoesNotExceedQuickLimit()
+    public void Calculate_LongText_GrowsWithTheText()
     {
-        var budget = TranslationTokenBudget.Calculate(new string('a', 10000), TranslationMode.Quick);
-
-        Assert.Equal(512, budget);
-    }
-
-    [Fact]
-    public void Calculate_LongMainPanelText_AllowsMoreThanQuick()
-    {
-        var text = new string('a', 3000);
-
-        Assert.True(
-            TranslationTokenBudget.Calculate(text, TranslationMode.MainPanel) >
-            TranslationTokenBudget.Calculate(text, TranslationMode.Quick));
+        Assert.InRange(TranslationTokenBudget.Calculate(new string('a', 3000)), 1500, 2000);
+        Assert.True(TranslationTokenBudget.Calculate(new string('中', 20000)) > 40000);
     }
 
     [Fact]
     public void Calculate_CjkText_ProvidesExpansionRoom()
     {
-        var budget = TranslationTokenBudget.Calculate(new string('中', 100), TranslationMode.Quick);
+        var budget = TranslationTokenBudget.Calculate(new string('中', 100));
 
         Assert.True(budget >= 200);
     }

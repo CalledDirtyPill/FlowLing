@@ -15,6 +15,8 @@ public class LocalizedLayoutContractTests
             var document = XDocument.Load(path);
             var trimmed = document.Descendants()
                 .Where(node => (string?)node.Attribute("TextTrimming") is "CharacterEllipsis" or "WordEllipsis")
+                // User data such as a model name may be longer than any layout; its full text is in the tooltip.
+                .Where(node => node.Attribute("ToolTip") is null)
                 .ToList();
             Assert.Empty(trimmed);
         }

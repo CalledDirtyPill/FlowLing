@@ -72,6 +72,8 @@ public partial class App
     private const int NoTextHintDelayMs = 350;
     private const int NoTextHintDelayWithUiaMs = 800;
     private const int SelectionSettleMs = 40;
+    /// <summary>Lets the ball's entrance finish first.</summary>
+    private const int FirstUseTipDelayMs = 1000;
     private const int SelectionRecheckMs = 160;
     private const int TranslationCacheCapacity = 50;
 
@@ -80,7 +82,12 @@ public partial class App
     private static EventWaitHandle? _exitEvent;
     private bool _isFirstInstance;
 
-    private bool EnsureSingleInstance()
+    private const int ASFW_ANY = -1;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
+    private bool EnsureSingleInstance(bool isAutostart)
     {
         _singleInstanceMutex = new Mutex(true, RunningInstance.SingleInstanceMutexName, out _isFirstInstance);
         if (_isFirstInstance)
@@ -91,13 +98,18 @@ public partial class App
             return true;
         }
 
-        try
+        if (!isAutostart)
         {
-            using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, RunningInstance.ActivationEventName);
-            signal.Set();
-        }
-        catch
-        {
+            try
+            {
+                // This process was just started by the user and may take the foreground; the running one may not.
+                AllowSetForegroundWindow(ASFW_ANY);
+                using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, RunningInstance.ActivationEventName);
+                signal.Set();
+            }
+            catch
+            {
+            }
         }
 
         Shutdown();
@@ -115,7 +127,7 @@ public partial class App
                     var signaled = WaitHandle.WaitAny([_activationEvent, _exitEvent], TimeSpan.FromSeconds(30));
                     if (signaled == 0)
                     {
-                        Dispatcher.BeginInvoke(() => ActivateExistingWindow());
+                        Dispatcher.BeginInvoke(OpenMainPanel);
                     }
                     else if (signaled == 1)
                     {
@@ -135,27 +147,14 @@ public partial class App
         });
     }
 
-    private void ActivateExistingWindow()
-    {
-        if (_mainWindow is { IsLoaded: true })
-        {
-            _mainWindow.Show();
-            _mainWindow.Activate();
-        }
-        else if (_ballWindow is not null)
-        {
-            _ballWindow.Show();
-            _ballWindow.Activate();
-        }
-    }
-
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
         WireGlobalExceptionHandlers();
 
-        if (!EnsureSingleInstance())
+        var isAutostart = e.Args.Contains(StartupRegistration.AutostartArgument);
+        if (!EnsureSingleInstance(isAutostart))
             return;
 
         if (BallGeometryProbeOptions.TryParse(e.Args, out var probeOptions))
@@ -209,7 +208,9 @@ public partial class App
             _config.ExplainMode);
         _ballWindow.ExplainModeToggled += (_, enabled) => SetExplainMode(enabled);
         _ballWindow.CloseTranslationModeRequested += (_, _) => _hotkeyService.Disable();
+        _ballWindow.HideUntilEntrance();
         _ballWindow.Show();
+        _ballWindow.RestorePosition(new BallPositionStore());
 
         var ballHwnd = new System.Windows.Interop.WindowInteropHelper(_ballWindow).Handle;
         TextCaptureService.SetOwnWindowHandle(ballHwnd);
@@ -226,6 +227,7 @@ public partial class App
             _localizationService.Format("Tray.UpdateReady.Text", _updateService.AvailableVersion));
         _updateService.Start();
 
+        var isStartingUp = true;
         _hotkeyService.TranslationModeChanged += (_, active) =>
         {
             _mainWindow?.SetTranslationModeIndicator(active);
@@ -234,7 +236,9 @@ public partial class App
             else if (!active)
                 _isBallHiddenForFullscreen = false;
 
-            PostBallUi(() => _ballWindow.SetMode(active && !_isBallHiddenForFullscreen));
+            // At startup the ball comes in last, once the main panel is drawn (below).
+            if (!isStartingUp)
+                ShowBall(BallEntrance.Greet);
             _trayManager.SetTranslationModeState(active);
             if (active)
             {
@@ -285,6 +289,37 @@ public partial class App
             _fullscreenTimer.Start();
             _selectionGestures.Start();
         }
+
+        isStartingUp = false;
+        // The user opening FlowLing expects to see it; a start at sign-in stays out of the way.
+        if (!isAutostart)
+            OpenMainPanel();
+        _ = Dispatcher.BeginInvoke(
+            () => ShowBall(isAutostart ? BallEntrance.Fade : BallEntrance.Greet),
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>Shows or hides the ball as the translation mode and full-screen apps ask for.</summary>
+    private void ShowBall(BallEntrance entrance)
+    {
+        var visible = _hotkeyService.IsTranslationMode && !_isBallHiddenForFullscreen;
+        var showTip = visible && entrance == BallEntrance.Greet && _config.Ball.FirstUseTipPending;
+        if (showTip)
+        {
+            _config.Ball.FirstUseTipPending = false;
+            _configManager.SaveConfig(_config);
+        }
+
+        PostBallUi(() => _ballWindow.SetMode(visible, entrance));
+        if (showTip)
+            _ = ShowFirstUseTipAsync();
+    }
+
+    private async Task ShowFirstUseTipAsync()
+    {
+        await Task.Delay(FirstUseTipDelayMs);
+        if (_hotkeyService.IsTranslationMode && _ballWindow.IsVisible && !_ballWindow.IsSelectionShown && !_ballWindow.IsPopupOpen)
+            _ballWindow.ShowTip(L("Ball.Tip.FirstUse"));
     }
 
     private async Task RunBallGeometryProbe(BallGeometryProbeOptions options)
@@ -555,7 +590,7 @@ public partial class App
             _lastTranslationResult = cachedResult;
             _notedCachedTranslations.TryGetValue(cacheKey, out var cachedOutcome);
             var presentation = TranslationPresentation.Decide(
-                text, cachedResult, _config.TextLengthLimit, engineName,
+                text, cachedResult, engineName,
                 GetResultNotice(cachedOutcome ?? new TranslationOutcome(cachedResult)));
             PostBallUi(() =>
             {
@@ -577,7 +612,21 @@ public partial class App
                     ? L("Ball.Hint.LongProcessing")
                     : L("Ball.Hint.Translating"),
                 BallHintKind.Translating);
-            var outcome = await _translateService.TranslateWithOutcome(translationRequest, ct, allowUnverified: true);
+            void PostIfCurrent(Action action) => PostBallUi(() =>
+            {
+                if (!ct.IsCancellationRequested && requestGeneration == _selectionGeneration)
+                    action();
+            });
+            var reveal = new StreamingReveal(
+                show: partial => PostIfCurrent(() =>
+                    _ballWindow.ShowStreamingResult(L("Ball.Popup.Title"), partial)),
+                retrying: hasText =>
+                {
+                    if (hasText)
+                        PostIfCurrent(_ballWindow.DimStreamingResult);
+                });
+            var outcome = await _translateService.TranslateWithOutcome(
+                translationRequest, ct, allowUnverified: true, onProgress: reveal.Report);
             var translated = outcome.Text;
             ct.ThrowIfCancellationRequested();
 
@@ -591,7 +640,7 @@ public partial class App
                 _notedCachedTranslations.Remove(cacheKey);
             _lastTranslationResult = translated;
             var presentation = TranslationPresentation.Decide(
-                text, translated, _config.TextLengthLimit, engineName, GetResultNotice(outcome));
+                text, translated, engineName, GetResultNotice(outcome));
 
             PostBallUi(() =>
             {
@@ -693,7 +742,7 @@ public partial class App
     }
 
     private TranslationPresentationDecision CreateExplainPresentation(string text, ExplainSnapshot explanation, string engineName) =>
-        TranslationPresentation.Decide(text, explanation.Text, textLengthLimit: 0, engineName) with
+        TranslationPresentation.Decide(text, explanation.Text, engineName) with
         {
             Title = ExplainTitle(explanation.Kind),
             IsExplanation = true
@@ -743,6 +792,9 @@ public partial class App
     {
         if (!outcome.IsUnverified && outcome.Kind != TranslationResultKind.Untranslatable)
             return null;
+
+        if (outcome.IsIncomplete)
+            return L("Ball.Meta.Incomplete");
 
         return outcome.LooksAlreadyTranslated
             ? L("Ball.Meta.AlreadyTarget")
@@ -950,6 +1002,8 @@ public partial class App
             _mainWindow.SetTranslationModeIndicator(_hotkeyService.IsTranslationMode);
         }
         _mainWindow.Show();
+        if (_mainWindow.WindowState == WindowState.Minimized)
+            _mainWindow.WindowState = WindowState.Normal;
         _mainWindow.Activate();
     }
 
@@ -1017,7 +1071,11 @@ public partial class App
         updatedConfig.ClipboardPreferredProcesses = _clipboardPreferenceLearner
             .GetPreferredProcessesForPersistence()
             .ToList();
+        // The settings window keeps its own copy, which may be older than the tip.
+        updatedConfig.Ball.FirstUseTipPending &= _config.Ball.FirstUseTipPending;
         _config = updatedConfig;
+        // A changed model configuration (a higher output limit, other request fields) must be able to show.
+        ClearTranslationCache();
         _translationCache.Enabled = _config.RecentTranslationCacheEnabled;
         _translateService.UpdateDiagnosticsOptions(CreateTranslationDiagnosticsOptions(_config));
         _textCaptureService = new TextCaptureService(_config.ClipboardFallback, _config.TextCapture);
@@ -1309,7 +1367,8 @@ public partial class App
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_isGeometryProbeMode)
+        // A second instance leaves before anything was created.
+        if (_isGeometryProbeMode || !_isFirstInstance)
         {
             base.OnExit(e);
             return;

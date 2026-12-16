@@ -132,11 +132,12 @@ public class TranslateService : IDisposable
         var raw = new System.Text.StringBuilder();
         if (engine is IStreamingTranslateEngine streaming)
         {
-            await foreach (var delta in streaming.StreamContentAsync(request, ct))
+            var response = await streaming.TranslateStreaming(request, delta =>
             {
                 raw.Append(delta);
                 onProgress?.Invoke(ExplainStreamParser.Parse(raw.ToString()));
-            }
+            }, ct);
+            RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, response.Usage);
         }
         else
         {
@@ -163,16 +164,28 @@ public class TranslateService : IDisposable
     /// mixed-language, already in the target language or code often has no "proper" translation, and for the
     /// ball's quick popup an error helps less than the model's answer. Callers opt in explicitly; everything
     /// else (main panel, comparison) stays strict.
+    /// <para>With <paramref name="onProgress"/>, an engine that can stream reports the translation while it is
+    /// written. The checks still run on the complete answer, so a reported text may be replaced: a report with
+    /// <see cref="TranslationProgress.IsRetry"/> and no text says that the second attempt starts.</para>
     /// </summary>
     public async Task<TranslationOutcome> TranslateWithOutcome(
         TranslationRequest request,
         CancellationToken ct,
         string? engineId = null,
-        bool allowUnverified = false)
+        bool allowUnverified = false,
+        Action<TranslationProgress>? onProgress = null)
     {
         var id = engineId ?? DefaultEngineId;
         if (!_engines.TryGetValue(id, out var engine))
             throw new ArgumentException($"Engine '{id}' is not registered.");
+
+        var tokenLimit = engine.OutputTokenLimit is > 0 and var configured
+            ? configured
+            : TranslationTokenBudget.DefaultLimit;
+        var tokenBudget = Math.Min(
+            request.MaxOutputTokens ?? TranslationTokenBudget.Calculate(request.SourceText), tokenLimit);
+        var correctionBudget = (int)Math.Min(tokenBudget * 2L, tokenLimit);
+        request = request with { MaxOutputTokens = tokenBudget };
 
         var text = request.SourceText;
         var targetLanguage = request.TargetLanguage;
@@ -185,7 +198,7 @@ public class TranslateService : IDisposable
             PreviousOutput = null,
             ValidationFailureCode = null
         };
-        var initialResponse = await engine.Translate(initialRequest, ct);
+        var initialResponse = await RequestAsync(engine, initialRequest, onProgress, ct);
         RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, initialResponse.Usage);
         var rawOutput = initialResponse.Content;
         var parsed = StructuredTranslationOutput.Analyze(rawOutput);
@@ -203,6 +216,16 @@ public class TranslateService : IDisposable
             // code or names, so the quick popup shows this one with a notice instead of paying for a retry.
             return Finish(engine, request, systemPrompt, diagnosticAttempts, parsed, validation.FailureCode);
         }
+        else if (validation.FailureCode == TranslationValidationFailureCode.OutputTruncated &&
+                 correctionBudget <= tokenBudget)
+        {
+            // Already at the limit: asking again would cost the same wait and stop at the same place.
+            if (allowUnverified && PartialTranslation(rawOutput) is { } partial)
+                return Finish(engine, request, systemPrompt, diagnosticAttempts, partial, validation.FailureCode);
+
+            Interlocked.Increment(ref _finalFailureCount);
+            throw new TranslationValidationException(validation.FailureCode, validation.FailureCode);
+        }
         else
         {
             Interlocked.Increment(ref _correctionAttemptCount);
@@ -214,9 +237,10 @@ public class TranslateService : IDisposable
                 Attempt = TranslationAttempt.Correction,
                 PreviousOutput = null,
                 ValidationFailureCode = validation.FailureCode,
-                MaxOutputTokens = ExpandCorrectionBudget(request)
+                MaxOutputTokens = correctionBudget
             };
-            var correctedResponse = await engine.Translate(correctionRequest, ct);
+            onProgress?.Invoke(new TranslationProgress("", IsRetry: true));
+            var correctedResponse = await RequestAsync(engine, correctionRequest, onProgress, ct);
             RecordUsage(engine.ProviderId, engine.ModelId, request.Mode, correctedResponse.Usage);
             var correctedRawOutput = correctedResponse.Content;
             var correctedParsed = StructuredTranslationOutput.Analyze(correctedRawOutput);
@@ -236,6 +260,10 @@ public class TranslateService : IDisposable
                     if (IsUsableDespite(parsed, validation))
                         return Finish(engine, request, correctionPrompt, diagnosticAttempts,
                             parsed, validation.FailureCode);
+                    if (correctedValidation.FailureCode == TranslationValidationFailureCode.OutputTruncated &&
+                        PartialTranslation(correctedRawOutput) is { } partial)
+                        return Finish(engine, request, correctionPrompt, diagnosticAttempts,
+                            partial, correctedValidation.FailureCode);
                 }
 
                 Interlocked.Increment(ref _finalFailureCount);
@@ -262,6 +290,35 @@ public class TranslateService : IDisposable
         }
 
         return Finish(engine, request, systemPrompt, diagnosticAttempts, parsed, TranslationValidationFailureCode.None);
+    }
+
+    private static async Task<TranslationEngineResponse> RequestAsync(
+        ITranslateEngine engine,
+        TranslationRequest request,
+        Action<TranslationProgress>? onProgress,
+        CancellationToken ct)
+    {
+        if (onProgress is null || engine is not IStreamingTranslateEngine streaming)
+            return await engine.Translate(request, ct);
+
+        var raw = new System.Text.StringBuilder();
+        return await streaming.TranslateStreaming(request, delta =>
+        {
+            raw.Append(delta);
+            // Same {"kind","text"} shape as an explanation.
+            var text = ExplainStreamParser.Parse(raw.ToString()).Text;
+            if (text.Length > 0)
+                onProgress(new TranslationProgress(text, request.Attempt == TranslationAttempt.Correction));
+        }, ct);
+    }
+
+    /// <summary>What an answer cut off by the token limit contains so far; null if that is nothing.</summary>
+    private static StructuredTranslationParseResult? PartialTranslation(string rawOutput)
+    {
+        var text = ExplainStreamParser.Parse(rawOutput).Text.Trim();
+        return text.Length == 0
+            ? null
+            : new StructuredTranslationParseResult(text, "", "", StructuredTranslationParseKind.PlainTextFallback);
     }
 
     private static TranslationValidationResult Validate(
@@ -391,14 +448,6 @@ public class TranslateService : IDisposable
         return string.Equals(finishReason, "length", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static int ExpandCorrectionBudget(TranslationRequest request)
-    {
-        var current = request.MaxOutputTokens ??
-            TranslationTokenBudget.Calculate(request.SourceText, request.Mode);
-        var maximum = request.Mode == TranslationMode.Quick ? 512 : 4096;
-        return Math.Min(current * 2, maximum);
-    }
-
     public async Task CompareAsync(
         ComparisonSession session,
         TranslationRequest baseRequest,
@@ -437,7 +486,7 @@ public class TranslateService : IDisposable
             catch (Exception ex)
             {
                 slot.State = ComparisonSlotState.Error;
-                slot.ErrorMessage = ex.Message;
+                slot.ErrorMessage = ex is TranslationValidationException invalid ? invalid.MessageCode : ex.Message;
                 ErrorLogger.Log(ex, $"CompareAsync slot '{slot.EngineId}'");
             }
             finally
@@ -477,7 +526,7 @@ public class TranslateService : IDisposable
         catch (Exception ex)
         {
             slot.State = ComparisonSlotState.Error;
-            slot.ErrorMessage = ex.Message;
+            slot.ErrorMessage = ex is TranslationValidationException invalid ? invalid.MessageCode : ex.Message;
         }
         finally
         {

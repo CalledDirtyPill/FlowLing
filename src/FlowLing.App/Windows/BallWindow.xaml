@@ -299,8 +299,8 @@
                     BorderThickness="1"
                     CornerRadius="12"
                     MinWidth="280"
-                    MaxWidth="360"
-                    MaxHeight="280"
+                    MaxWidth="400"
+                    MaxHeight="440"
                     MouseEnter="HoverArea_MouseEnter"
                     MouseLeave="HoverArea_MouseLeave">
                 <Border.Effect>
@@ -341,10 +341,12 @@
                         </Border>
                     </Grid>
 
-                    <ScrollViewer Grid.Row="1"
-                                  VerticalScrollBarVisibility="Auto"
-                                  MaxHeight="160"
-                                  Margin="12,0,12,12">
+                    <!-- The whole translation is here however long it is; it scrolls beyond about 15 lines. -->
+                    <ScrollViewer x:Name="PopupScroll"
+                                  Grid.Row="1"
+                                  VerticalScrollBarVisibility="Visible"
+                                  MaxHeight="330"
+                                  Margin="12,0,2,12">
                         <TextBlock x:Name="PopupResultText"
                                    TextWrapping="Wrap"
                                    FontSize="14"

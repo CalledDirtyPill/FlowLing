@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -51,18 +52,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly ObservableCollection<ComparisonSlot> _comparisonSlots = new();
     private bool _isCompareEngineSelectorChanging;
     private bool _isComparing;
-    private double _comparisonCardHeight = 320;
-
-    public double ComparisonCardHeight
-    {
-        get => _comparisonCardHeight;
-        set
-        {
-            if (Math.Abs(_comparisonCardHeight - value) < 1) return;
-            _comparisonCardHeight = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ComparisonCardHeight)));
-        }
-    }
 
     public ObservableCollection<ComparisonEngineItem> ComparisonEngineItems => _comparisonEngineItems;
 
@@ -177,6 +166,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public void ShowTranslation(TranslationPanelContent content)
     {
+        _translation?.Cancel();
         RootTabs.SelectedIndex = 0;
         ShowDirection(null);
         ClearSyncFeedback();
@@ -189,6 +179,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         SetTranslationStatus("MainPanel.Status.QuickResult", StatusDone, LocalizeBuiltInModelText(content.EngineName));
     }
 
+    /// <summary>In a narrow window the translate button needs the room; its tooltip names the shortcut too.</summary>
+    private void InputTextBox_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        TranslateShortcutBadge.Visibility = e.NewSize.Width < 380 ? Visibility.Collapsed : Visibility.Visible;
+
     private async void TranslateButton_Click(object sender, RoutedEventArgs e)
     {
         var text = InputTextBox.Text.Trim();
@@ -199,9 +193,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var engineItem = EngineSelector.SelectedItem as ComboBoxItem;
         var engineId = engineItem?.Tag as string;
 
+        using var cancellation = new CancellationTokenSource();
+        _translation = cancellation;
         TranslateButton.IsEnabled = false;
         TranslateButtonText.Text = L("MainPanel.Status.Translating");
-        CopyOutputButton.IsEnabled = false;
+        UpdateOutputEditState();
         SetTranslationStatus("MainPanel.Status.Translating", StatusBusy, GetEngineDisplayName(engineId));
 
         try
@@ -209,10 +205,31 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var startedAt = DateTimeOffset.UtcNow;
             var request = _promptManager.CreateMainPanelTranslationRequest(text);
             ShowDirection(request.TargetLanguage);
-            var result = await _translateService.Translate(request, CancellationToken.None, engineId);
+            var isStreaming = false;
+            var reveal = new StreamingReveal(
+                show: partial =>
+                {
+                    if (cancellation.IsCancellationRequested)
+                        return;
+                    if (!isStreaming)
+                        BeginStreamingOutput();
+                    isStreaming = true;
+                    SetOutputText(partial);
+                },
+                retrying: hasText =>
+                {
+                    if (cancellation.IsCancellationRequested)
+                        return;
+                    OutputTextBox.Opacity = hasText ? 0.45 : 1;
+                    SetTranslationStatus("MainPanel.Status.Retrying", StatusBusy, GetEngineDisplayName(engineId));
+                });
+            var result = (await _translateService.TranslateWithOutcome(
+                request, cancellation.Token, engineId, onProgress: reveal.Report)).Text;
+            cancellation.Token.ThrowIfCancellationRequested();
             ClearSyncFeedback();
             SetOutputText(result);
-            Motion.FadeIn(OutputTextBox);
+            if (!reveal.HasShown)
+                Motion.FadeIn(OutputTextBox);
             _lastTranslationText = result;
             _pairSourceText = text;
             _pairTargetLanguage = request.TargetLanguage;
@@ -220,16 +237,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var elapsedMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
             SetTranslationStatus("MainPanel.Status.Completed", StatusDone, $"{GetEngineDisplayName(engineId)} · {elapsedMs:0} ms");
         }
+        catch (Exception) when (cancellation.IsCancellationRequested)
+        {
+            // The panel was cleared or given another text meanwhile; it already shows that.
+        }
         catch (Exception ex)
         {
+            // Text that was already streamed stays, to be read or copied.
             SetTranslationStatus("MainPanel.Status.Failed", StatusFailed, GetEngineDisplayName(engineId), LocalizeError(ex));
         }
         finally
         {
+            _translation = null;
+            OutputTextBox.Opacity = 1;
             TranslateButton.IsEnabled = true;
             TranslateButtonText.SetResourceReference(TextBlock.TextProperty, LocalizationKeys.MainPanelTranslate);
             UpdateOutputEditState();
         }
+    }
+
+    /// <summary>The running translation; cancelled when the panel is cleared or shows another text.</summary>
+    private CancellationTokenSource? _translation;
+
+    /// <summary>Unfinished text belongs to no source yet, so it can be neither edited nor synced back.</summary>
+    private void BeginStreamingOutput()
+    {
+        ForgetTranslationPair();
+        UpdateOutputEditState();
     }
 
     // ── 编辑译文并同步回原文 ─────────────────────────────────
@@ -244,7 +278,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isUpdatingOutputText = true;
         try
         {
-            OutputTextBox.Text = text;
+            // Appending keeps the scroll position and selection while a translation streams in.
+            var shown = OutputTextBox.Text;
+            if (shown.Length > 0 && text.StartsWith(shown, StringComparison.Ordinal))
+                OutputTextBox.AppendText(text[shown.Length..]);
+            else
+                OutputTextBox.Text = text;
         }
         finally
         {
@@ -254,25 +293,33 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void ResetTranslationPair()
     {
+        _translation?.Cancel();
+        ForgetTranslationPair();
+        UpdateOutputEditState();
+    }
+
+    private void ForgetTranslationPair()
+    {
         ClearSyncFeedback();
         SetOutputText("");
         _lastTranslationText = "";
         _pairSourceText = "";
         _pairTargetLanguage = "";
         EditOutputToggle.IsChecked = false;
-        UpdateOutputEditState();
     }
 
     private void UpdateOutputEditState()
     {
         var modified = IsOutputModified;
-        EditOutputToggle.IsEnabled = HasTranslationPair && !_isSyncingToSource;
-        OutputTextBox.IsReadOnly = EditOutputToggle.IsChecked != true || _isSyncingToSource;
+        // A running translation replaces the text, and an edit made meanwhile with it.
+        var isTranslating = _translation is not null;
+        EditOutputToggle.IsEnabled = HasTranslationPair && !_isSyncingToSource && !isTranslating;
+        OutputTextBox.IsReadOnly = EditOutputToggle.IsChecked != true || _isSyncingToSource || isTranslating;
         OutputModifiedChip.Visibility = modified ? Visibility.Visible : Visibility.Collapsed;
         SyncToSourceButton.Visibility = modified ? Visibility.Visible : Visibility.Collapsed;
-        SyncToSourceButton.IsEnabled = modified && !_isSyncingToSource;
+        SyncToSourceButton.IsEnabled = modified && !_isSyncingToSource && !isTranslating;
         UndoSyncButton.Visibility = !modified && _syncUndo is not null ? Visibility.Visible : Visibility.Collapsed;
-        CopyOutputButton.IsEnabled = !string.IsNullOrWhiteSpace(OutputTextBox.Text);
+        CopyOutputButton.IsEnabled = !isTranslating && !string.IsNullOrWhiteSpace(OutputTextBox.Text);
     }
 
     private void EditOutputToggle_Changed(object sender, RoutedEventArgs e)
@@ -561,6 +608,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             EngineApiKeyBox.Text = eng.ApiKey ?? "";
             SetModelChoices(Array.Empty<string>(), eng.Model);
             EngineExtraBodyBox.Text = eng.ExtraBody ?? "";
+            SelectMaxOutput(eng.MaxOutputTokens);
             SelectPresetWithoutApplying(GetPresetSelection(eng));
             SetEngineProbeStatus("", isError: false);
         }
@@ -622,6 +670,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         EngineModelBox.Text = currentModel;
     }
 
+    private static readonly int[] MaxOutputChoices = [1024, 2048, 4096, 8192, 16384, 32768];
+
+    /// <summary>A value written into the configuration file by hand is offered as well.</summary>
+    private void SelectMaxOutput(int? configured)
+    {
+        var current = configured is > 0 ? configured.Value : TranslationTokenBudget.DefaultLimit;
+        EngineMaxOutputSelector.ItemsSource = MaxOutputChoices.Append(current).Distinct().Order().ToList();
+        EngineMaxOutputSelector.SelectedItem = current;
+    }
+
+    /// <summary>Null for the default, so that a later version can raise it.</summary>
+    private int? SelectedMaxOutput =>
+        EngineMaxOutputSelector.SelectedItem is int value && value != TranslationTokenBudget.DefaultLimit ? value : null;
+
     private EngineConfig BuildDraftEngineConfig()
     {
         var selected = EngineListBox.SelectedItem as EngineConfig;
@@ -634,7 +696,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Model = EngineModelBox.Text.Trim(),
             UseStructuredOutput = selected?.UseStructuredOutput ?? true,
             ProviderPreset = SelectedPresetId,
-            ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim()
+            ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim(),
+            MaxOutputTokens = SelectedMaxOutput
         };
     }
 
@@ -784,6 +847,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             eng.Model = EngineModelBox.Text;
             eng.ProviderPreset = SelectedPresetId;
             eng.ExtraBody = string.IsNullOrWhiteSpace(EngineExtraBodyBox.Text) ? null : EngineExtraBodyBox.Text.Trim();
+            eng.MaxOutputTokens = SelectedMaxOutput;
         }
     }
 
@@ -957,7 +1021,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             config.Model,
             config.UseStructuredOutput ? "structured" : "plain",
             config.ProviderPreset ?? "",
-            config.ExtraBody ?? "");
+            config.ExtraBody ?? "",
+            config.MaxOutputTokens?.ToString() ?? "");
     }
 
     private void RefreshEngineList()
@@ -1070,10 +1135,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void RefreshComparisonUi()
     {
         PopulateSlotCountSelector();
-        LastRunLabel.Text = _comparisonSession.LastRunAt is { } t
-            ? $"上次对比: {GetRelativeTime(t)}"
-            : "";
-        CompareCardsScroller.ScrollToLeftEnd();
+        ShowLastRun();
     }
 
     private void PopulateSlotCountSelector()
@@ -1099,17 +1161,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _comparisonEngineItems.Add(new ComparisonEngineItem
             {
                 Id = eng.ProviderId,
-                DisplayName = $"{eng.Name} ({eng.ModelId})"
+                DisplayName = $"{eng.Name} ({EngineStatusTextConverter.ShortModelName(eng.ModelId)})"
             });
     }
 
-    private static string GetRelativeTime(DateTimeOffset t)
-    {
-        var ago = DateTimeOffset.Now - t;
-        if (ago.TotalSeconds < 60) return $"{(int)ago.TotalSeconds}秒前";
-        if (ago.TotalMinutes < 60) return $"{(int)ago.TotalMinutes}分钟前";
-        return $"{(int)ago.TotalHours}小时前";
-    }
+    private void ShowLastRun() => LastRunLabel.Text = _comparisonSession.LastRunAt is { } at
+        ? string.Format(L("Compare.LastRun"), at.ToLocalTime().ToString("t", CultureInfo.CurrentUICulture))
+        : "";
 
     private void SlotCountSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -1136,30 +1194,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _comparisonSession.Slots = _comparisonSlots.ToList();
         _isCompareEngineSelectorChanging = false;
         RefreshComparisonUi();
-        WidenToFitComparisonCards();
-    }
-
-    /// <summary>
-    /// Grows the window by exactly the cards' overflow (capped to the work area) so added comparison cards are
-    /// visible instead of scrolled off the right edge. Never shrinks it, and leaves maximized windows alone.
-    /// </summary>
-    private void WidenToFitComparisonCards()
-    {
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (WindowState != WindowState.Normal)
-                return;
-
-            var overflow = CompareCardsScroller.ExtentWidth - CompareCardsScroller.ViewportWidth;
-            if (CompareCardsScroller.ViewportWidth <= 0 || overflow <= 1)
-                return;
-
-            var workArea = SystemParameters.WorkArea;
-            var newWidth = Math.Min(ActualWidth + Math.Ceiling(overflow) + 2, workArea.Width);
-            if (Left + newWidth > workArea.Right)
-                Left = Math.Max(workArea.Left, workArea.Right - newWidth);
-            Width = newWidth;
-        }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private async void CompareStartButton_Click(object sender, RoutedEventArgs e)
@@ -1198,16 +1232,39 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_comparisonSession.SourceText.Length == 0) return;
             var retryRequest = _promptManager.CreateQuickTranslationRequest(_comparisonSession.SourceText);
             await _translateService.RetrySlotAsync(slot, retryRequest);
-            LastRunLabel.Text = _comparisonSession.LastRunAt is { } t
-                ? $"上次对比: {GetRelativeTime(t)}"
-                : "";
+            ShowLastRun();
         }
     }
 
-    private void CompareSourcePanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    private const double CompareSideBySideWidth = 900;
+
+    private void CompareContent_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ArrangeCompareContent(e.NewSize.Width, e.NewSize.Height);
+
+    /// <summary>
+    /// Wide window: source on the left. Narrow window: source on top with the start button in its heading, so the
+    /// cards get the whole width and can still be read side by side.
+    /// </summary>
+    private void ArrangeCompareContent(double width, double height)
     {
-        if (e.NewSize.Height > 10)
-            ComparisonCardHeight = e.NewSize.Height;
+        var onTop = width < CompareSideBySideWidth;
+
+        CompareSourceColumn.Width = new GridLength(onTop ? 0 : Math.Clamp(width * 0.24, 240, 360));
+        CompareSourceRow.Height = new GridLength(onTop ? Math.Clamp(height * 0.26, 112, 220) : 0);
+
+        Grid.SetColumnSpan(CompareSourcePanel, onTop ? 2 : 1);
+        Grid.SetRowSpan(CompareSourcePanel, onTop ? 1 : 2);
+        CompareSourcePanel.Margin = onTop ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
+        CompareSourcePanel.Padding = onTop ? new Thickness(14, 8, 8, 8) : new Thickness(14);
+
+        Grid.SetColumn(CompareCardsScroller, onTop ? 0 : 1);
+        Grid.SetColumnSpan(CompareCardsScroller, onTop ? 2 : 1);
+        Grid.SetRow(CompareCardsScroller, onTop ? 1 : 0);
+        Grid.SetRowSpan(CompareCardsScroller, onTop ? 1 : 2);
+
+        Grid.SetRow(CompareStartButton, onTop ? 0 : 2);
+        CompareStartButton.HorizontalAlignment = onTop ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        CompareStartButton.Margin = new Thickness(0, onTop ? 0 : 12, 0, 0);
     }
 
     private void RestoreComparisonSlots()
@@ -1260,10 +1317,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         HotkeyStatusText.Text = L("Settings.Hotkey.Hint");
         // The idle label follows its DynamicResource. Replacing the button's Content here dropped the
         // "Ctrl Enter" badge and left later label changes invisible.
-        if (!TranslateButton.IsEnabled && _translationStatusKey == "MainPanel.Status.Translating")
+        if (!TranslateButton.IsEnabled && _translationStatusKey is "MainPanel.Status.Translating" or "MainPanel.Status.Retrying")
             TranslateButtonText.Text = L("MainPanel.Status.Translating");
         RefreshEngineList();
         PopulateEngineSelectors();
+        ShowLastRun();
+        CompareCardsList.Items.Refresh();
     }
 
     private void SetTranslationStatus(string key, string color, string meta, params object?[] arguments)

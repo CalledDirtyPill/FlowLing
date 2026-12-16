@@ -58,6 +58,7 @@ Known limitations are tracked in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - Quick Translate popup for short text
 - Main Panel Translation with engine selection; edit the translation and sync only the changes back to the source
 - Multi-engine comparison view
+- Streaming translation: long texts appear as they are written and are shown in full in the popup
 - Explain mode: the floating ball explains a selected term, sentence, code or error message, streamed as it is written; switch it from the ball's right-click menu or Settings
 - Any OpenAI-compatible endpoint: cloud providers, and Ollama, llama.cpp, LM Studio or vLLM on this machine or the local network
 - Markdown parsing with Markdig and WPF FlowDocument rendering

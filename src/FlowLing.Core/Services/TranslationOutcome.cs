@@ -16,8 +16,16 @@ public sealed record TranslationOutcome(
 {
     public bool IsUnverified => Warning != TranslationValidationFailureCode.None;
 
+    /// <summary>The text was too long for one answer; only its beginning is translated.</summary>
+    public bool IsIncomplete => Warning == TranslationValidationFailureCode.OutputTruncated;
+
     /// <summary>The source needs no translation: declared by the model, or the output was (nearly) unchanged.</summary>
     public bool LooksAlreadyTranslated =>
         Kind == TranslationResultKind.Untranslatable ||
         Warning is TranslationValidationFailureCode.UnchangedSource or TranslationValidationFailureCode.SuspiciouslySimilar;
 }
+
+/// <summary>A translation that is still being written.</summary>
+/// <param name="Text">Everything received so far in this attempt.</param>
+/// <param name="IsRetry">The first answer failed the checks; this is the second attempt.</param>
+public sealed record TranslationProgress(string Text, bool IsRetry);

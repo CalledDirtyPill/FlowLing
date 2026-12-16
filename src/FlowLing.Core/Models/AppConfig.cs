@@ -59,6 +59,8 @@ public class BallConfig
     public string Behavior { get; set; } = "alwaysShow";
     public bool StartEnabled { get; set; } = true;
     public bool HideInFullscreen { get; set; } = true;
+    /// <summary>The ball still has to explain itself once; only set in a newly created configuration.</summary>
+    public bool FirstUseTipPending { get; set; }
 }
 
 public class TextCaptureConfig

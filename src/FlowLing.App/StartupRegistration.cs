@@ -6,6 +6,9 @@ internal static class StartupRegistration
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "FlowLing";
 
+    /// <summary>Tells a start at sign-in, which stays quiet, from the user opening FlowLing.</summary>
+    public const string AutostartArgument = "--autostart";
+
     /// <summary>
     /// Points the Run key at the running executable. For an installed copy that is
     /// <c>%LocalAppData%\FlowLing\current\FlowLing.App.exe</c>, which Velopack keeps at the same path across
@@ -24,7 +27,7 @@ internal static class StartupRegistration
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
             var exePath = Environment.ProcessPath;
             if (key is not null && !string.IsNullOrWhiteSpace(exePath))
-                key.SetValue(ValueName, $"\"{exePath}\"");
+                key.SetValue(ValueName, $"\"{exePath}\" {AutostartArgument}");
         }
         catch
         {

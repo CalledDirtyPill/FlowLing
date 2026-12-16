@@ -27,6 +27,7 @@ public class OpenAIEngine : ITranslateEngine, IStreamingTranslateEngine
 
     public string Name => _config.Name;
     public string ProviderId => _config.Id;
+    public int? OutputTokenLimit => _config.MaxOutputTokens;
     public string ModelId => _config.Model;
     public bool IsLocal => ProviderPresets.IsSelfHostedEndpoint(_config.Endpoint);
     public bool IsConfigured =>
@@ -61,51 +62,110 @@ public class OpenAIEngine : ITranslateEngine, IStreamingTranslateEngine
 
     /// <summary>
     /// Streams the answer's content as it is generated (server-sent events, <c>"stream": true</c>).
-    /// Adaptive retries happen before the first byte, exactly as for <see cref="Translate"/>.
+    /// Adaptive retries happen before the first byte, exactly as for <see cref="Translate"/>. A server that
+    /// ignores "stream" and sends one JSON object is understood as well.
     /// </summary>
-    public async IAsyncEnumerable<string> StreamContentAsync(
+    public async Task<TranslationEngineResponse> TranslateStreaming(
         TranslationRequest request,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        Action<string> onDelta,
+        CancellationToken ct)
     {
         using var response = await SendAsync(request, stream: true, ct);
         await using var body = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(body, Encoding.UTF8);
-        var chars = 0;
-        while (await reader.ReadLineAsync(ct) is { } line)
+
+        var content = new StringBuilder();
+        TokenUsage? usage = null;
+        string? finishReason = null;
+        while (await ReadLineAsync(reader, ct) is { } line)
         {
+            if (content.Length == 0 && line.TrimStart().StartsWith('{'))
+            {
+                var whole = ParseResponse(JsonDocument.Parse(line + "\n" + await reader.ReadToEndAsync(ct)).RootElement);
+                onDelta(whole.Content);
+                return whole;
+            }
+
             if (!line.StartsWith("data:", StringComparison.Ordinal))
                 continue;
             var data = line[5..].Trim();
             if (data == "[DONE]")
                 break;
-            if (ParseStreamDelta(data) is { Length: > 0 } delta)
+
+            var chunk = ParseStreamChunk(data);
+            usage = chunk.Usage ?? usage;
+            finishReason = chunk.FinishReason ?? finishReason;
+            if (chunk.Content.Length > 0)
             {
-                chars += delta.Length;
-                yield return delta;
+                content.Append(chunk.Content);
+                onDelta(chunk.Content);
             }
         }
 
-        ErrorLogger.Trace($"OpenAIEngine [{_config.Name}] streamed response: {chars} chars");
+        ErrorLogger.Trace(
+            $"OpenAIEngine [{_config.Name}] streamed response: {content.Length} chars, " +
+            $"finish={finishReason ?? "?"}, output tokens={usage?.OutputTokens.ToString() ?? "?"}");
+        return new TranslationEngineResponse(content.ToString(), usage, finishReason);
     }
 
-    /// <summary>The content delta of one streamed chunk, or null for role/usage/keep-alive chunks.</summary>
-    internal static string? ParseStreamDelta(string data)
+    /// <summary>
+    /// HttpClient's timeout ends with the response headers; after that only silence counts, so a slow model
+    /// may take as long as it needs while it keeps writing.
+    /// </summary>
+    private async Task<string?> ReadLineAsync(StreamReader reader, CancellationToken ct)
     {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        idle.CancelAfter(_http.Timeout);
         try
         {
-            using var document = JsonDocument.Parse(data);
-            if (!document.RootElement.TryGetProperty("choices", out var choices) ||
-                choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
-                return null;
-            return choices[0].TryGetProperty("delta", out var delta) &&
-                   delta.TryGetProperty("content", out var content) &&
-                   content.ValueKind == JsonValueKind.String
-                ? content.GetString()
-                : null;
+            return await reader.ReadLineAsync(idle.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"No data received for {_http.Timeout.TotalSeconds:0} s.");
+        }
+        catch (IOException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>One streamed chunk; role, usage and keep-alive chunks have no content.</summary>
+    internal static TranslationEngineResponse ParseStreamChunk(string data)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
         }
         catch (JsonException)
         {
-            return null;
+            return new TranslationEngineResponse("");
+        }
+
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return new TranslationEngineResponse("");
+            // Headers were already sent with 200, so an error can only arrive as a chunk.
+            if (root.TryGetProperty("error", out var error) && error.ValueKind is JsonValueKind.Object or JsonValueKind.String)
+                throw new HttpRequestException(ProviderErrorAnalyzer.ExtractMessage(data));
+
+            var content = "";
+            string? finishReason = null;
+            if (root.TryGetProperty("choices", out var choices) &&
+                choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
+            {
+                var choice = choices[0];
+                if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object &&
+                    delta.TryGetProperty("content", out var text) && text.ValueKind == JsonValueKind.String)
+                    content = text.GetString() ?? "";
+                if (choice.TryGetProperty("finish_reason", out var finish) && finish.ValueKind == JsonValueKind.String)
+                    finishReason = finish.GetString();
+            }
+
+            return new TranslationEngineResponse(content, ParseUsage(root), finishReason);
         }
     }
 
@@ -121,7 +181,7 @@ public class OpenAIEngine : ITranslateEngine, IStreamingTranslateEngine
         for (var attempt = 0; ; attempt++)
         {
             var body = CreateRequestBody(_config, request, compatibility);
-            if (stream)
+            if (stream && !compatibility.RemovedParameters.Contains("stream"))
                 body["stream"] = true;
             var payload = body.ToJsonString(SerializerOptions);
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
@@ -195,19 +255,22 @@ public class OpenAIEngine : ITranslateEngine, IStreamingTranslateEngine
         var finishReason = firstChoice.TryGetProperty("finish_reason", out var finish)
             ? finish.GetString()
             : null;
-        TokenUsage? usage = null;
-        if (json.TryGetProperty("usage", out var usageJson) && usageJson.ValueKind == JsonValueKind.Object)
-        {
-            var input = ReadInt64(usageJson, "prompt_tokens");
-            var output = ReadInt64(usageJson, "completion_tokens");
-            var total = ReadInt64(usageJson, "total_tokens");
-            var cached = ReadInt64(usageJson, "prompt_cache_hit_tokens");
-            if (usageJson.TryGetProperty("prompt_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object)
-                cached = Math.Max(cached, ReadInt64(details, "cached_tokens"));
-            usage = new TokenUsage(input, output, cached, total);
-        }
+        return new TranslationEngineResponse(content, ParseUsage(json), finishReason);
+    }
 
-        return new TranslationEngineResponse(content, usage, finishReason);
+    private static TokenUsage? ParseUsage(JsonElement json)
+    {
+        if (!json.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object)
+            return null;
+
+        var cached = ReadInt64(usage, "prompt_cache_hit_tokens");
+        if (usage.TryGetProperty("prompt_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object)
+            cached = Math.Max(cached, ReadInt64(details, "cached_tokens"));
+        return new TokenUsage(
+            ReadInt64(usage, "prompt_tokens"),
+            ReadInt64(usage, "completion_tokens"),
+            cached,
+            ReadInt64(usage, "total_tokens"));
     }
 
     private static long ReadInt64(JsonElement element, string propertyName)

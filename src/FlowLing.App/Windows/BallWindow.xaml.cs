@@ -10,6 +10,14 @@ using FlowLing.Core.Services;
 
 namespace FlowLing.App.Windows;
 
+public enum BallEntrance
+{
+    /// <summary>Fades in: after sign-in, or when a full-screen app is left.</summary>
+    Fade,
+    /// <summary>Shows where the ball is: the user opened FlowLing or turned translation mode on.</summary>
+    Greet
+}
+
 public partial class BallWindow : Window
 {
     private readonly System.Windows.Threading.DispatcherTimer _hideTimer;
@@ -84,6 +92,7 @@ public partial class BallWindow : Window
     {
         _localization = localization;
         InitializeComponent();
+        _popupMinWidth = PopupRoot.MinWidth;
         SetBallState(BallVisualState.Idle);
 
         _hideTimer = new System.Windows.Threading.DispatcherTimer
@@ -106,14 +115,11 @@ public partial class BallWindow : Window
         };
         _outsideClickTimer.Tick += (_, _) => CloseTransientSurfacesOnOutsideClick();
 
-        _toastTimer = new System.Windows.Threading.DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(1500)
-        };
+        _toastTimer = new System.Windows.Threading.DispatcherTimer();
         _toastTimer.Tick += (_, _) =>
         {
             _toastTimer.Stop();
-            if (_currentHintKind == BallHintKind.NoText)
+            if (_isTipOpen || _currentHintKind == BallHintKind.NoText)
                 HidePopup();
         };
 
@@ -142,6 +148,8 @@ public partial class BallWindow : Window
     // which stalled the ball animation. Transparent pixels of a layered window are click-through.
 
     private bool _isPanelVisible;
+    /// <summary>The open panel is only a tip: clicks elsewhere leave it, selecting text closes it.</summary>
+    private bool _isTipOpen;
 
     private void EnsurePanelHost()
     {
@@ -149,9 +157,21 @@ public partial class BallWindow : Window
             TranslationPopup.IsOpen = true;
     }
 
-    private void ShowPanel()
+    /// <summary>The panel shows text that is, or was, streamed in: it keeps its width and scroll position.</summary>
+    private bool _isStreamingPanel;
+    private readonly double _popupMinWidth;
+
+    private void ShowPanel(bool keepStreamLayout = false)
     {
+        PopupResultText.Opacity = 1;
+        if (!keepStreamLayout)
+        {
+            PopupRoot.MinWidth = _popupMinWidth;
+            PopupScroll.ScrollToTop();
+        }
+        _isStreamingPanel = false;
         _isPanelVisible = true;
+        _isTipOpen = false;
         EnsurePanelHost();
         RepositionPanel();
         BringToTopmostFront();
@@ -163,6 +183,7 @@ public partial class BallWindow : Window
     private void HidePanel()
     {
         _isPanelVisible = false;
+        _isTipOpen = false;
         PopupRoot.IsHitTestVisible = false;
         PopupRoot.BeginAnimation(OpacityProperty,
             DoubleAnim(PopupRoot.Opacity, 0, TimeSpan.FromMilliseconds(100), EaseIn));
@@ -226,6 +247,8 @@ public partial class BallWindow : Window
         _cachedTextIsTransient = false;
         _translationPanelContent = null;
         _hasTranslationResult = false;
+        if (_isTipOpen)
+            HidePopup();
         if (!_isPanelVisible)
             SetBallState(BallVisualState.TextSelected);
     }
@@ -240,7 +263,7 @@ public partial class BallWindow : Window
     /// <summary>The ball shows that text is selected.</summary>
     public bool IsSelectionShown => _hasSelection || !string.IsNullOrWhiteSpace(_cachedOriginalText);
 
-    public bool IsPopupOpen => _isPanelVisible;
+    public bool IsPopupOpen => _isPanelVisible && !_isTipOpen;
 
     public void ClearSelection()
     {
@@ -248,8 +271,11 @@ public partial class BallWindow : Window
         _cachedOriginalText = "";
         _hasTranslationResult = false;
         _translationPanelContent = null;
-        _toastTimer.Stop();
-        HidePanel();
+        if (!_isTipOpen)
+        {
+            _toastTimer.Stop();
+            HidePanel();
+        }
         UpdateOutsideClickMonitor();
         SetBallState(BallVisualState.Idle);
     }
@@ -264,8 +290,7 @@ public partial class BallWindow : Window
         // Notice: the quick result was shown although it failed the translation checks (see TranslationOutcome).
         SetPopupMeta(string.Join(" · ", new[]
         {
-            presentation.Notice,
-            presentation.IsTruncatedPreview ? L("Ball.Meta.LongText") : null
+            presentation.Notice
         }.Where(part => !string.IsNullOrWhiteSpace(part))));
         PopupResultText.Text = presentation.PopupText;
         SetPopupActionsVisible(true);
@@ -275,12 +300,12 @@ public partial class BallWindow : Window
             ComparisonButton.Visibility = Visibility.Collapsed;
             OpenInGuiButton.Visibility = Visibility.Collapsed;
         }
-        ShowPanel();
+        ShowPanel(keepStreamLayout: _isStreamingPanel);
         UpdateOutsideClickMonitor();
     }
 
     /// <summary>
-    /// Shows an explanation while it streams in. The ball keeps its processing spin until
+    /// Shows a translation or explanation while it streams in. The ball keeps its processing spin until
     /// <see cref="ShowResult"/> marks the answer complete.
     /// </summary>
     public void ShowStreamingResult(string title, string text)
@@ -290,8 +315,18 @@ public partial class BallWindow : Window
         SetPopupMeta("");
         PopupResultText.Text = text;
         SetPopupActionsVisible(false);
-        ShowPanel();
+        ShowPanel(keepStreamLayout: _isStreamingPanel);
+        _isStreamingPanel = true;
+        // Full width from the first words, so that the popup only grows downwards.
+        PopupRoot.MinWidth = PopupRoot.MaxWidth;
         UpdateOutsideClickMonitor();
+    }
+
+    /// <summary>The streamed text failed the checks and is being translated again; it stays readable meanwhile.</summary>
+    public void DimStreamingResult()
+    {
+        if (_isStreamingPanel)
+            PopupResultText.Opacity = 0.45;
     }
 
     private void SetPopupMeta(string text)
@@ -336,6 +371,26 @@ public partial class BallWindow : Window
         UpdateOutsideClickMonitor();
     }
 
+    /// <summary>A sentence about the ball itself; goes away after a while, or when the user tries it.</summary>
+    public void ShowTip(string message)
+    {
+        PopupTitleText.Text = "FlowLing";
+        SetPopupMeta("");
+        PopupResultText.Text = message;
+        SetPopupActionsVisible(false);
+        ShowPanel();
+        _isTipOpen = true;
+        StartToastTimer(TimeSpan.FromSeconds(12));
+        UpdateOutsideClickMonitor();
+    }
+
+    private void StartToastTimer(TimeSpan duration)
+    {
+        _toastTimer.Stop();
+        _toastTimer.Interval = duration;
+        _toastTimer.Start();
+    }
+
     private void ShowNoTextToast(string message)
     {
         SetBallState(BallVisualState.Idle);
@@ -345,8 +400,7 @@ public partial class BallWindow : Window
         PopupResultText.Text = message;
         SetPopupActionsVisible(false);
         ShowPanel();
-        _toastTimer.Stop();
-        _toastTimer.Start();
+        StartToastTimer(TimeSpan.FromMilliseconds(1500));
         UpdateOutsideClickMonitor();
     }
 
@@ -455,8 +509,9 @@ public partial class BallWindow : Window
         RestoreBallState();
     }
 
-    public void SetMode(bool isActive)
+    public void SetMode(bool isActive, BallEntrance entrance = BallEntrance.Fade)
     {
+        var isAppearing = isActive && (!IsVisible || _isAwaitingEntrance);
         Visibility = isActive ? Visibility.Visible : Visibility.Collapsed;
         if (!isActive)
         {
@@ -468,6 +523,113 @@ public partial class BallWindow : Window
             _ = Dispatcher.BeginInvoke(EnsurePanelHost, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
         SetBallState(isActive && IsSelectionShown ? BallVisualState.TextSelected : BallVisualState.Idle);
+        if (isAppearing)
+            PlayEntrance(entrance);
+        else if (!isActive)
+            _ripple?.Close();
+    }
+
+    // ── 位置 ─────────────────────────────────────────────────
+
+    private BallPositionStore? _positionStore;
+
+    /// <summary>
+    /// Puts the ball where the user left it, now and whenever the screens change. Only dragging saves a
+    /// position, so a ball that had to move off a disconnected screen returns when that screen does.
+    /// </summary>
+    public void RestorePosition(BallPositionStore store)
+    {
+        if (_positionStore is null)
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        _positionStore = store;
+        PlaceBall();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(PlaceBall);
+
+    private void PlaceBall()
+    {
+        var saved = _positionStore?.Load();
+        var screens = System.Windows.Forms.Screen.AllScreens
+            .Select(screen => new BallScreen(ToRect(screen.Bounds), ToRect(screen.WorkingArea), screen.Primary))
+            .ToList();
+        if (screens.Count == 0)
+            return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        // Twice: moving to a screen with another scale changes the window's size in pixels.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            if (!GetWindowRect(hwnd, out var rect))
+                return;
+            var position = BallPlacement.Resolve(saved, screens, new Size(rect.Right - rect.Left, rect.Bottom - rect.Top));
+            const uint SWP_NOSIZE = 0x0001, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+            SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(position.X), (int)Math.Round(position.Y), 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+
+    private void SavePosition()
+    {
+        if (GetWindowRect(new WindowInteropHelper(this).Handle, out var rect))
+            _positionStore?.Save(new Point((rect.Left + rect.Right) / 2.0, (rect.Top + rect.Bottom) / 2.0));
+    }
+
+    private static Rect ToRect(System.Drawing.Rectangle r) => new(r.X, r.Y, r.Width, r.Height);
+
+    // ── 出场 ─────────────────────────────────────────────────
+
+    private bool _isAwaitingEntrance;
+    private BallRipple? _ripple;
+
+    /// <summary>Keeps the icon transparent while the app starts, so the entrance is the first thing seen.</summary>
+    public void HideUntilEntrance()
+    {
+        _isAwaitingEntrance = true;
+        BallIcon.Opacity = 0;
+    }
+
+    /// <summary>
+    /// Greet shows once where the ball is: it grows in with a third of a turn (the logo looks the same after
+    /// it) while two faint rings spread. Nothing keeps moving afterwards, so it cannot be mistaken for the
+    /// selected state. Without Windows' animation effects the ball is simply there.
+    /// </summary>
+    private void PlayEntrance(BallEntrance entrance)
+    {
+        _isAwaitingEntrance = false;
+        BallIcon.Opacity = 1;
+        if (!Motion.IsEnabled)
+            return;
+
+        // Not tracked: a state change in the middle must not freeze the icon half transparent.
+        BallIcon.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200))
+        {
+            FillBehavior = FillBehavior.Stop
+        });
+        if (entrance != BallEntrance.Greet)
+            return;
+
+        // Creating windows blocks the UI thread; do it before the first frame.
+        EnsurePanelHost();
+        _ripple?.Close();
+        var ripple = BallRipple.Play(new Point(Left + ActualWidth / 2, Top + ActualHeight / 2), CurrentColor());
+        ripple.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_ripple, ripple))
+                _ripple = null;
+        };
+        _ripple = ripple;
+        BringToTopmostFront();
+
+        var scale = new DoubleAnimationUsingKeyFrames();
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(0.3, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(1.16, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360)), EaseOut));
+        scale.KeyFrames.Add(new SplineDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(680)), SmoothInOut));
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleXProperty, scale);
+        TrackedBeginAnimation(BallIconScale, ScaleTransform.ScaleYProperty, scale.Clone());
+        var angle = SwirlRotorRotation.Angle;
+        TrackedBeginAnimation(SwirlRotorRotation, RotateTransform.AngleProperty,
+            DoubleAnim(angle, angle + 120, TimeSpan.FromMilliseconds(680), SmoothInOut));
     }
 
     // ════════════════════════════════════════════════════════════
@@ -698,7 +860,7 @@ public partial class BallWindow : Window
 
     private void UpdateOutsideClickMonitor()
     {
-        if (_isPanelVisible || _isContextMenuOpen)
+        if (IsPopupOpen || _isContextMenuOpen)
         {
             _outsideClickArmed = false;
             _outsideClickTimer.Start();
@@ -1293,6 +1455,8 @@ public partial class BallWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _hoverTranslationSession.Dispose();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _ripple?.Close();
         base.OnClosed(e);
     }
 
@@ -1337,6 +1501,7 @@ public partial class BallWindow : Window
             BallShape.ReleaseMouseCapture();
             RestoreBallState();
             DragMove();
+            SavePosition();
         }
     }
 
@@ -1400,6 +1565,12 @@ public partial class BallWindow : Window
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }

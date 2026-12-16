@@ -19,6 +19,7 @@
     <system:String x:Key="MainPanel.Status.Ready">就绪</system:String>
     <system:String x:Key="MainPanel.Status.QuickResult">快译结果</system:String>
     <system:String x:Key="MainPanel.Status.Translating">翻译中…</system:String>
+    <system:String x:Key="MainPanel.Status.Retrying">译文未通过检查，正在重试…</system:String>
     <system:String x:Key="MainPanel.Status.Completed">翻译完成</system:String>
     <system:String x:Key="MainPanel.Status.Failed">翻译失败：{0}</system:String>
     <system:String x:Key="MainPanel.EditOutput">编辑</system:String>
@@ -64,8 +65,8 @@
     <system:String x:Key="Settings.Models.Tab">模型</system:String>
     <system:String x:Key="Settings.Models.Default">默认模型</system:String>
     <system:String x:Key="Settings.Models.List">模型列表</system:String>
-    <system:String x:Key="Settings.Models.Add">添加模型</system:String>
-    <system:String x:Key="Settings.Models.Delete">删除模型</system:String>
+    <system:String x:Key="Settings.Models.Add">添加</system:String>
+    <system:String x:Key="Settings.Models.Delete">删除</system:String>
     <system:String x:Key="Settings.Models.Configuration">模型配置</system:String>
     <system:String x:Key="Settings.Models.Name">名称</system:String>
     <system:String x:Key="Settings.Models.Id">配置 ID</system:String>
@@ -83,6 +84,8 @@
     <system:String x:Key="Settings.Models.FetchModelsFailed">获取模型列表失败：{0}</system:String>
     <system:String x:Key="Settings.Models.ExtraBody">额外请求参数（JSON，可选）</system:String>
     <system:String x:Key="Settings.Models.ExtraBody.Hint">会合并进请求体；把字段设为 null 可删除默认字段。示例：{"thinking":{"type":"disabled"}}</system:String>
+    <system:String x:Key="Settings.Models.MaxOutput">单次输出上限（token）</system:String>
+    <system:String x:Key="Settings.Models.MaxOutput.Hint">译文超过上限会被截断；1 个汉字约为 1 个 token。翻译长文可以调高，上下文较小的本地模型请调低。</system:String>
     <system:String x:Key="Settings.Models.ExtraBody.Invalid">额外请求参数必须是有效的 JSON 对象。</system:String>
     <system:String x:Key="Settings.Models.TestConnection">测试连接</system:String>
     <system:String x:Key="Settings.Models.Testing">正在测试…</system:String>
@@ -95,7 +98,7 @@
     <system:String x:Key="Settings.Ball.HideInFullscreen">全屏时隐藏悬浮球</system:String>
     <system:String x:Key="Settings.PendingHint">设置改动点击“应用”后生效</system:String>
     <system:String x:Key="Settings.Applied">已应用</system:String>
-    <system:String x:Key="Ball.Meta.LongText">长文本</system:String>
+    <system:String x:Key="Ball.Meta.Incomplete">文字过长，未译完</system:String>
     <system:String x:Key="Ball.Meta.AlreadyTarget">原文可能无需翻译</system:String>
     <system:String x:Key="Ball.Meta.Unverified">可能未完整翻译</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">打开主面板</system:String>
@@ -123,8 +126,10 @@
     <system:String x:Key="Ball.Hint.Diagnosing">诊断中…</system:String>
     <system:String x:Key="Ball.Hint.CopyFailed">复制失败</system:String>
     <system:String x:Key="Ball.Hint.CacheCleared">翻译缓存已清除</system:String>
+    <system:String x:Key="Ball.Tip.FirstUse">选中文字后，把鼠标移到悬浮球上，就会显示翻译。</system:String>
     <system:String x:Key="Errors.Config.ApiKeyDecryptionFailed">部分 API Key 无法在当前 Windows 用户下解密，请重新输入并应用设置。</system:String>
     <system:String x:Key="Errors.Translation.InvalidResult">模型未返回有效译文，请重试或更换模型。</system:String>
+    <system:String x:Key="Errors.Translation.OutputTruncated">文字过长，未译完。可以在设置的模型配置里调高输出上限。</system:String>
     <system:String x:Key="Models.BuiltIn.OllamaLocal">Ollama（本地）</system:String>
     <system:String x:Key="Ball.Popup.Title">快译</system:String>
     <system:String x:Key="Ball.Popup.Copy">复制</system:String>
@@ -136,6 +141,9 @@
     <system:String x:Key="Compare.Start">开始对比</system:String>
     <system:String x:Key="Compare.Copy">复制</system:String>
     <system:String x:Key="Compare.Retry">重试</system:String>
+    <system:String x:Key="Compare.LastRun">上次对比 {0}</system:String>
+    <system:String x:Key="Compare.Status.Done">完成</system:String>
+    <system:String x:Key="Compare.Status.Error">失败</system:String>
     <system:String x:Key="Header.Mode.On">翻译模式已开启</system:String>
     <system:String x:Key="Header.Mode.Off">翻译模式已关闭</system:String>
     <system:String x:Key="MainPanel.CharCount">{0} 字符</system:String>

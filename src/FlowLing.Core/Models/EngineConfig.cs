@@ -25,4 +25,10 @@ public class EngineConfig
     /// A property set to null removes that field from the request.
     /// </summary>
     public string? ExtraBody { get; set; }
+
+    /// <summary>
+    /// The longest translation to ask this model for, in tokens. Null means
+    /// <c>TranslationTokenBudget.DefaultLimit</c>.
+    /// </summary>
+    public int? MaxOutputTokens { get; set; }
 }

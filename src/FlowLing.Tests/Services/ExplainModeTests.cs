@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using FlowLing.App;
 using FlowLing.Core.Engines;
 using FlowLing.Core.Models;
@@ -66,12 +65,12 @@ public class ExplainModeTests
 
     [Theory]
     [InlineData("{\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}", "你好")]
-    [InlineData("{\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}", null)]
-    [InlineData("{\"choices\":[],\"usage\":{\"completion_tokens\":3}}", null)]
-    [InlineData("not json", null)]
-    public void Stream_chunks_yield_only_content(string data, string? expected)
+    [InlineData("{\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}", "")]
+    [InlineData("{\"choices\":[],\"usage\":{\"completion_tokens\":3}}", "")]
+    [InlineData("not json", "")]
+    public void Stream_chunks_yield_only_content(string data, string expected)
     {
-        Assert.Equal(expected, OpenAIEngine.ParseStreamDelta(data));
+        Assert.Equal(expected, OpenAIEngine.ParseStreamChunk(data).Content);
     }
 
     [Fact]
@@ -129,13 +128,16 @@ public class ExplainModeTests
         public Task<TranslationEngineResponse> Translate(TranslationRequest request, CancellationToken ct) =>
             Task.FromResult(new TranslationEngineResponse(string.Concat(chunks)));
 
-        public async IAsyncEnumerable<string> StreamContentAsync(TranslationRequest request, [EnumeratorCancellation] CancellationToken ct)
+        public async Task<TranslationEngineResponse> TranslateStreaming(
+            TranslationRequest request, Action<string> onDelta, CancellationToken ct)
         {
             foreach (var chunk in chunks)
             {
                 await Task.Yield();
-                yield return chunk;
+                onDelta(chunk);
             }
+
+            return new TranslationEngineResponse(string.Concat(chunks));
         }
 
         public void Dispose() { }

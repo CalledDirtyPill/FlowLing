@@ -19,6 +19,7 @@
     <system:String x:Key="MainPanel.Status.Ready">Ready</system:String>
     <system:String x:Key="MainPanel.Status.QuickResult">Quick Translate result</system:String>
     <system:String x:Key="MainPanel.Status.Translating">Translating…</system:String>
+    <system:String x:Key="MainPanel.Status.Retrying">The translation failed a check, retrying…</system:String>
     <system:String x:Key="MainPanel.Status.Completed">Translation completed</system:String>
     <system:String x:Key="MainPanel.Status.Failed">Translation failed: {0}</system:String>
     <system:String x:Key="MainPanel.EditOutput">Edit</system:String>
@@ -46,7 +47,7 @@
     <system:String x:Key="Settings.Hotkey.ToolTip">Click, then press a new shortcut</system:String>
     <system:String x:Key="Settings.Hotkey.Hint">Click the field, then press a shortcut</system:String>
     <system:String x:Key="Settings.Hotkey.Recording">Press the new shortcut</system:String>
-    <system:String x:Key="Settings.Hotkey.MainKeyRequired">Include a non-modifier key</system:String>
+    <system:String x:Key="Settings.Hotkey.MainKeyRequired">Add a key other than Ctrl, Shift, or Alt</system:String>
     <system:String x:Key="Settings.Hotkey.ModifierRequired">Include Ctrl, Shift, or Alt</system:String>
     <system:String x:Key="Settings.Hotkey.Unrecognized">The shortcut is not recognized</system:String>
     <system:String x:Key="Settings.Hotkey.Recorded">Shortcut recorded. Select Apply to activate it.</system:String>
@@ -64,8 +65,8 @@
     <system:String x:Key="Settings.Models.Tab">Models</system:String>
     <system:String x:Key="Settings.Models.Default">Default model</system:String>
     <system:String x:Key="Settings.Models.List">Model list</system:String>
-    <system:String x:Key="Settings.Models.Add">Add model</system:String>
-    <system:String x:Key="Settings.Models.Delete">Delete model</system:String>
+    <system:String x:Key="Settings.Models.Add">Add</system:String>
+    <system:String x:Key="Settings.Models.Delete">Delete</system:String>
     <system:String x:Key="Settings.Models.Configuration">Model configuration</system:String>
     <system:String x:Key="Settings.Models.Name">Name</system:String>
     <system:String x:Key="Settings.Models.Id">Configuration ID</system:String>
@@ -83,6 +84,8 @@
     <system:String x:Key="Settings.Models.FetchModelsFailed">Could not fetch models: {0}</system:String>
     <system:String x:Key="Settings.Models.ExtraBody">Extra request parameters (JSON, optional)</system:String>
     <system:String x:Key="Settings.Models.ExtraBody.Hint">Merged into the request body. Set a field to null to remove it. Example: {"thinking":{"type":"disabled"}}</system:String>
+    <system:String x:Key="Settings.Models.MaxOutput">Output limit (tokens)</system:String>
+    <system:String x:Key="Settings.Models.MaxOutput.Hint">Translations are cut off at this length; one English word is about 1.3 tokens. Raise it for long texts, lower it for local models with a small context.</system:String>
     <system:String x:Key="Settings.Models.ExtraBody.Invalid">Extra request parameters must be a valid JSON object.</system:String>
     <system:String x:Key="Settings.Models.TestConnection">Test connection</system:String>
     <system:String x:Key="Settings.Models.Testing">Testing…</system:String>
@@ -91,16 +94,16 @@
     <system:String x:Key="Settings.Models.TestFailed">Connection failed: {0}</system:String>
     <system:String x:Key="Settings.Ball.Tab">Floating ball</system:String>
     <system:String x:Key="Settings.Ball.Title">Floating ball</system:String>
-    <system:String x:Key="Settings.Ball.StartEnabled">Enable the floating ball at startup</system:String>
+    <system:String x:Key="Settings.Ball.StartEnabled">Show the floating ball at startup</system:String>
     <system:String x:Key="Settings.Ball.HideInFullscreen">Hide the floating ball in fullscreen</system:String>
     <system:String x:Key="Settings.PendingHint">Select Apply to save settings changes</system:String>
     <system:String x:Key="Settings.Applied">Applied</system:String>
-    <system:String x:Key="Ball.Meta.LongText">Long text</system:String>
+    <system:String x:Key="Ball.Meta.Incomplete">Too long, not fully translated</system:String>
     <system:String x:Key="Ball.Meta.AlreadyTarget">May not need translation</system:String>
     <system:String x:Key="Ball.Meta.Unverified">May be partly untranslated</system:String>
     <system:String x:Key="Ball.Menu.OpenMainPanel">Open main panel</system:String>
     <system:String x:Key="Ball.Menu.CopyQuickTranslation">Copy Quick Translate</system:String>
-    <system:String x:Key="Ball.Menu.RetryQuickTranslation">Run Quick Translate again</system:String>
+    <system:String x:Key="Ball.Menu.RetryQuickTranslation">Translate again</system:String>
     <system:String x:Key="Ball.Menu.ClearCache">Clear translation cache</system:String>
     <system:String x:Key="Ball.Menu.ExplainMode">Explain mode</system:String>
     <system:String x:Key="Ball.Menu.CopyExplanation">Copy explanation</system:String>
@@ -123,8 +126,10 @@
     <system:String x:Key="Ball.Hint.Diagnosing">Diagnosing…</system:String>
     <system:String x:Key="Ball.Hint.CopyFailed">Copy failed</system:String>
     <system:String x:Key="Ball.Hint.CacheCleared">Translation cache cleared</system:String>
+    <system:String x:Key="Ball.Tip.FirstUse">Select some text, then move the mouse over this ball to see the translation.</system:String>
     <system:String x:Key="Errors.Config.ApiKeyDecryptionFailed">Some API keys could not be decrypted for this Windows account. Enter them again and apply the settings.</system:String>
     <system:String x:Key="Errors.Translation.InvalidResult">The model did not return a valid translation. Try again or choose another model.</system:String>
+    <system:String x:Key="Errors.Translation.OutputTruncated">The text is too long and was not fully translated. You can raise the output limit in the model settings.</system:String>
     <system:String x:Key="Models.BuiltIn.OllamaLocal">Ollama (Local)</system:String>
     <system:String x:Key="Ball.Popup.Title">Quick Translate</system:String>
     <system:String x:Key="Ball.Popup.Copy">Copy</system:String>
@@ -136,6 +141,9 @@
     <system:String x:Key="Compare.Start">Compare</system:String>
     <system:String x:Key="Compare.Copy">Copy</system:String>
     <system:String x:Key="Compare.Retry">Retry</system:String>
+    <system:String x:Key="Compare.LastRun">Last compared {0}</system:String>
+    <system:String x:Key="Compare.Status.Done">Done</system:String>
+    <system:String x:Key="Compare.Status.Error">Failed</system:String>
     <system:String x:Key="Header.Mode.On">Translation mode on</system:String>
     <system:String x:Key="Header.Mode.Off">Translation mode off</system:String>
     <system:String x:Key="MainPanel.CharCount">{0} characters</system:String>

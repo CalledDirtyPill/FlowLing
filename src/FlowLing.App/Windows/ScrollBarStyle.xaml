@@ -60,6 +60,11 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
+            <!-- Nothing to scroll. Text that grows uses "Visible" to keep this space free from the start, so
+                 that lines already read do not wrap anew when the bar is needed. -->
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0"/>
+            </Trigger>
             <Trigger Property="Orientation" Value="Horizontal">
                 <Setter Property="Width" Value="Auto"/>
                 <Setter Property="MinWidth" Value="0"/>
